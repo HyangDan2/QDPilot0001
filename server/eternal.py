@@ -115,6 +115,7 @@ def source_projection(source, allowlist):
     has_metrics = any(resources.get(key) is not None for key in allowlist)
     resource_state = resources.get("state", "unknown") if has_metrics else "unknown"
     traffic_state = traffic.get("state", "unknown")
+    today = traffic.get("today")
     return {
         "health": {"status": health_state, "observedAt": health.get("observedAt"),
                    "expiresAt": health.get("expiresAt"), "hostUptime": health.get("hostUptime")},
@@ -124,7 +125,9 @@ def source_projection(source, allowlist):
             "network": network,
         },
         "traffic": {"state": traffic_state, "observedAt": traffic.get("observedAt"),
-                    **{key: traffic.get(key) for key in TRAFFIC_FIELDS}, "sessions": None},
+                    **{key: traffic.get(key) for key in TRAFFIC_FIELDS}, "sessions": None,
+                    "today": ({key: today.get(key) for key in ("date", "coverage", "pageViews", "requests", "downloads")}
+                              if isinstance(today, dict) else None)},
     }
 
 

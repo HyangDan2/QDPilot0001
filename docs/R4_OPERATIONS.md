@@ -14,7 +14,9 @@ remain the deployment interfaces. The state payload at both
 - `infrastructure` holds separately timed health, resources and web activity.
   Numeric zero is an observation. Unavailable fields are `null` and sources
   can be `unknown` or `stale`. Compare host uptime with verified service
-  uptime separately. Health includes `expiresAt` so disconnected clients can
+  uptime separately. Traffic keeps its latest window and `today` with the KST date,
+  three observed daily counts and `continuous`, `partial` or `unknown` coverage.
+  Health includes `expiresAt` so disconnected clients can
   stop showing live activity when the last source observation expires.
 - `incidents` carries stable opaque identities and kinds `issue`, `ci`,
   `health` and `heat`. `incidentCount` is the aggregate. The visual snapshot
@@ -65,7 +67,9 @@ clear a real incident.
 
 See the [source audit and Nginx setup](R4_SOURCES.md#nginx-트래픽-범위)
 for route approval, exclusion rules, count semantics, bounded retention,
-rotation and rollback. This source never contributes to XP.
+rotation and rollback. This source never contributes to XP. The release-approved homepage scope uses the [HTTPS root-only
+configuration](../deploy/nginx-r4-home-http.conf.example) and [dedicated
+rotation](../deploy/logrotate-r4-home.conf.example).
 
 ## Release and rollback
 

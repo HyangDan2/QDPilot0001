@@ -191,6 +191,47 @@ class TrafficTests(unittest.TestCase):
         self.assertEqual(restored.sample(1180, 680, BOOT_A)["requests"], 2)
         self.assertEqual(restored.sample(1240, 740, BOOT_A)["requests"], 0)
 
+    def test_daily_boundary_persists_without_duplicate_and_marks_gap(self):
+        midnight = 86400 - 9 * 3600
+        self.assertEqual(self.log.sample(midnight - 70, 500, BOOT_A)["today"]["coverage"], "unknown")
+        self.record(midnight - 15, 1, "download", 200)
+        previous = self.log.sample(midnight - 10, 560, BOOT_A)["today"]
+        self.assertEqual(previous, {"date": "1970-01-01", "coverage": "partial",
+                                    "pageViews": 0, "requests": 1, "downloads": 1})
+        self.record(midnight - 1, 2, "page", 200)
+        self.record(midnight + 2, 3, "page", 200)
+        rotated = self.source.with_name(self.source.name + ".1")
+        self.source.rename(rotated)
+        self.record(midnight + 2, 3, "page", 200)
+        self.record(midnight + 3, 4, "download", 206)
+        resumed = TrafficSampler(self.source, self.checkpoint)
+        result = resumed.sample(midnight + 50, 620, BOOT_A)
+        self.assertEqual(result["requests"], 3)
+        self.assertEqual(result["today"], {"date": "1970-01-02", "coverage": "continuous",
+                                           "pageViews": 1, "requests": 2, "downloads": 1})
+        result = resumed.sample(midnight + 200, 770, BOOT_A)
+        self.assertIsNone(result["requests"])
+        self.assertEqual((result["today"]["coverage"], result["today"]["requests"]), ("partial", 2))
+        self.record(midnight + 220, 5, "page", 304)
+        next_window = TrafficSampler(self.source, self.checkpoint).sample(midnight + 260, 830, BOOT_A)
+        self.assertEqual(next_window["requests"], 1)
+        self.assertEqual(next_window["today"], {"date": "1970-01-02", "coverage": "partial",
+                                                "pageViews": 2, "requests": 3, "downloads": 1})
+
+    def test_old_checkpoint_reuses_offset_and_marks_unobserved_history(self):
+        self.log.sample(1000, 500, BOOT_A)
+        self.record(1010, 1, "page")
+        self.log.sample(1060, 560, BOOT_A)
+        old = json.loads(self.checkpoint.read_text())
+        old["version"] = 1
+        old.pop("daily")
+        self.checkpoint.write_text(json.dumps(old))
+        self.record(1010, 1, "page")
+        self.record(1070, 2, "page")
+        result = TrafficSampler(self.source, self.checkpoint).sample(1120, 620, BOOT_A)
+        self.assertEqual((result["requests"], result["today"]["requests"], result["today"]["coverage"]),
+                         (1, 1, "partial"))
+
     def test_resets_and_missing_coverage_are_never_zero(self):
         self.log.sample(1000, 500, BOOT_A)
         self.record(1010, 1)

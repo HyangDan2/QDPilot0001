@@ -15,7 +15,7 @@ import threading
 import time
 import uuid
 
-from .traffic import TrafficSampler, unknown_traffic
+from .traffic import TrafficSampler, kst_date, unknown_traffic
 
 
 RESOURCE_INTERVAL = 10
@@ -409,5 +409,7 @@ class Sampler:
                             (resources["storageHealth"], STORAGE_MAX_AGE)):
             if values["state"] == "live" and not _stamp(now, values["observedAt"], age):
                 values["state"] = "stale"
+        if traffic.get("today") and traffic["today"]["date"] != kst_date(now):
+            traffic["today"] = None
         traffic["expiresAt"] = traffic["observedAt"] + TRAFFIC_MAX_AGE if traffic["state"] == "live" else None
         return {"health": health, "resources": resources, "traffic": traffic}

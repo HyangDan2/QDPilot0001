@@ -1,0 +1,12 @@
+/var/log/idle-ops-r4/home.log {
+    daily
+    rotate 7
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 root www-data
+    postrotate
+        /usr/sbin/nginx -s reopen
+    endscript
+}

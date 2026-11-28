@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import stat
 import tempfile
+import time
 
 
 MAX_BATCH_BYTES = 512 * 1024
@@ -22,6 +23,9 @@ MAX_RECORD_SKEW = 5
 DEDUP_AGE = 120
 MAX_SAFE_INT = (1 << 53) - 1
 ANCHOR_BYTES = 120
+DAY = 86400
+KST = 9 * 3600
+DAILY_FIELDS = ("requests", "pageViews", "downloads")
 RECORD = re.compile(rb"r4v1 ([0-9]{1,13}(?:\.[0-9]{1,3})?) ([a-f0-9]{32}) "
                     rb"(request|page|download) ([1-5][0-9]{2}) ([0-9]{1,16})")
 DIGEST = re.compile(r"[a-f0-9]{64}")
@@ -101,7 +105,7 @@ def _records(stream, meta, old, budget):
     return data[:boundary].splitlines(), _cursor(stream, meta, offset + boundary), budget - size
 
 
-def _totals(records, recent, previous, now):
+def _totals(records, recent, previous, now, daily):
     counts = dict.fromkeys(("requests", "pageViews", "downloads", "errors5xx", "bytes"), 0)
     for raw in records:
         match = RECORD.fullmatch(raw)
@@ -116,14 +120,43 @@ def _totals(records, recent, previous, now):
             raise TrafficGap("record outside the collection interval")
         recent[event_id] = seen_at
         status, bytes_sent = int(status), int(bytes_sent)
-        counts["requests"] += 1
-        counts["pageViews"] += kind == b"page" and (200 <= status < 300 or status == 304)
-        counts["downloads"] += kind == b"download" and status in (200, 206)
+        delta = (1, int(kind == b"page" and (200 <= status < 300 or status == 304)),
+                 int(kind == b"download" and status in (200, 206)))
+        day = str(_day(seen_at))
+        entry = daily.setdefault(day, _empty_day(partial=previous > int(day) * DAY - KST))
+        for field, amount in zip(DAILY_FIELDS, delta):
+            counts[field] += amount
+            entry[field] += amount
+        entry["observed"] = True
         counts["errors5xx"] += status >= 500
         counts["bytes"] += bytes_sent
         if counts["bytes"] > MAX_SAFE_INT or len(recent) > MAX_RECENT:
             raise TrafficGap("aggregation budget exceeded")
     return counts
+
+
+def _day(wall):
+    return int((wall + KST) // DAY)
+
+
+def _empty_day(partial):
+    return {**dict.fromkeys(DAILY_FIELDS, 0), "partial": partial, "observed": False}
+
+
+def kst_date(wall):
+    return time.strftime("%Y-%m-%d", time.gmtime(wall + KST))
+
+
+def _today(daily, now, window_observed):
+    day = str(_day(now))
+    entry = daily.get(day, _empty_day(True))
+    coverage = "unknown"
+    if entry["observed"]:
+        coverage = "continuous" if window_observed and not entry["partial"] else "partial"
+    return {
+        "date": kst_date(now), "coverage": coverage,
+        **{field: entry[field] if entry["observed"] else None for field in DAILY_FIELDS},
+    }
 
 
 def _number(value):
@@ -144,7 +177,7 @@ class TrafficSampler:
                 value = json.loads(raw) if len(raw) <= MAX_STATE_BYTES else None
         except (ValueError, OSError, RecursionError):
             return None
-        if not isinstance(value, dict) or value.get("version") != 1:
+        if not isinstance(value, dict) or value.get("version") not in (1, 2):
             return None
         if (not _regular_checkpoint(value.get("active"))
                 or (value.get("retired") is not None and not _regular_checkpoint(value["retired"]))
@@ -154,6 +187,13 @@ class TrafficSampler:
         recent = value.get("recent")
         if (not isinstance(recent, dict) or len(recent) > MAX_RECENT
                 or not all(REQUEST_ID.fullmatch(k) and _number(v) for k, v in recent.items())):
+            return None
+        daily = value.get("daily", {})
+        if (not isinstance(daily, dict) or len(daily) > 3
+                or not all(day.isascii() and day.isdecimal() and len(day) <= 9 and isinstance(entry, dict)
+                           and type(entry.get("partial")) is bool and type(entry.get("observed")) is bool
+                           and all(type(entry.get(key)) is int and 0 <= entry[key] <= MAX_SAFE_INT
+                                   for key in DAILY_FIELDS) for day, entry in daily.items())):
             return None
         return value
 
@@ -198,9 +238,13 @@ class TrafficSampler:
         return records, active, retired
 
     def sample(self, now, monotonic, boot_id):
-        if not boot_id:
-            return unknown_traffic("boot_unknown", now)
         prev = self.state
+        day = _day(now)
+        day_key = str(day)
+        daily = {key: entry.copy() for key, entry in (prev or {}).get("daily", {}).items()
+                 if day - 1 <= int(key) <= day + 1}
+        if not boot_id:
+            return {**unknown_traffic("boot_unknown", now), "today": _today(daily, now, False)}
         try:
             with _regular_file(self.source) as (stream, meta):
                 elapsed = monotonic - prev["mono"] if prev else 0
@@ -216,7 +260,11 @@ class TrafficSampler:
                     recent = {key: stamp for key, stamp in prev["recent"].items() if stamp >= now - DEDUP_AGE}
                     try:
                         records, active, retired = self._read_window(stream, meta, prev)
-                        counts = _totals(records, recent, prev["wall"], now)
+                        updated = {key: entry.copy() for key, entry in daily.items()}
+                        counts = _totals(records, recent, prev["wall"], now, updated)
+                        current = updated.setdefault(day_key, _empty_day(prev["wall"] > day * DAY - KST))
+                        current["observed"] = True
+                        daily = updated
                         result = {
                             **counts, "state": "live", "observedAt": now, "sessions": None,
                             "windowSeconds": round(elapsed, 3),
@@ -224,9 +272,12 @@ class TrafficSampler:
                     except TrafficGap:
                         active, retired = _tail(stream, meta), None
                         result = unknown_traffic("gap", now)
-            self._save({"version": 1, "boot": boot_id, "wall": now, "mono": monotonic,
-                        "active": active, "retired": retired, "recent": recent})
-            return result
+            window_observed = result["state"] == "live"
+            if not window_observed:
+                daily.setdefault(day_key, _empty_day(True))["partial"] = True
+            self._save({"version": 2, "boot": boot_id, "wall": now, "mono": monotonic,
+                        "active": active, "retired": retired, "recent": recent, "daily": daily})
+            return {**result, "today": _today(daily, now, window_observed)}
         except (OSError, TrafficGap):
             # A missing/replaced file or failed write cannot prove a zero.
-            return unknown_traffic("unavailable", now)
+            return {**unknown_traffic("unavailable", now), "today": _today(daily, now, False)}

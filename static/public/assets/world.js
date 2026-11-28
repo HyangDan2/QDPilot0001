@@ -142,6 +142,15 @@ function renderSources(infrastructure, disconnected) {
   $("traffic-page-views").textContent = reading(data.pageViews);
   $("traffic-requests").textContent = reading(data.requests);
   $("traffic-downloads").textContent = reading(data.downloads);
+  const today = traffic.today ?? {};
+  const knownToday = today.coverage === "continuous" || today.coverage === "partial";
+  const coverage = knownToday
+    ? today.coverage === "partial" || trafficState !== "live" ? "일부 구간 미관측" : "관측분 누적"
+    : "관측 없음";
+  $("traffic-day-period").textContent = `오늘 (KST) · ${coverage}`;
+  $("traffic-day-page-views").textContent = reading(today.pageViews);
+  $("traffic-day-requests").textContent = reading(today.requests);
+  $("traffic-day-downloads").textContent = reading(today.downloads);
   $("traffic-errors").textContent = reading(data.errors5xx);
   $("traffic-bytes").textContent = reading(data.bytes, bytes);
   $("traffic-sessions").textContent = Number.isFinite(data.sessions)

@@ -5,14 +5,20 @@ import os
 from . import discovery, telemetry, twin
 
 
-def load_deployment():
+def read_config():
     config = {}
     path = os.environ.get("IDLE_OPS_CONFIG")
     if path:
         with open(path, encoding="utf-8") as stream:
             config = json.load(stream)
-        if not isinstance(config, dict) or set(config) - {"repositories", "telemetry_tokens", "webhook_secret", "discovery"}:
+        if not isinstance(config, dict) or set(config) - {"repositories", "telemetry_tokens", "webhook_secret", "discovery",
+                "infrastructure", "public_metrics"}:
             raise ValueError("invalid Idle Ops configuration")
+    return config
+
+
+def load_deployment(config=None):
+    config = read_config() if config is None else config
     projects = twin.registry(os.environ.get("IDLE_OPS_REPOSITORIES", json.dumps(config.get("repositories", []))))
     tokens = telemetry.load_tokens(os.environ.get(
         "IDLE_OPS_TELEMETRY_TOKENS", json.dumps(config.get("telemetry_tokens", {}))))

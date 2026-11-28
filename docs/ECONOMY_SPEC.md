@@ -1,5 +1,36 @@
 # 경제 명세 — Idle Ops
 
+## R4 World economy
+
+- Eligible commits award 10 XP at baseline, with the current world bonus
+  applied only to future eligible commits. Repository/SHA deduplication,
+  eligibility rules and collection baselines remain authoritative.
+- Each 86,400 cumulative seconds between verified healthy samples awards
+  exactly 10 uptime XP. Partial time survives restart, date boundary and
+  Reboot. Intervals must have the same boot ID and increasing wall and
+  monotonic clocks, with each elapsed measurement at most 45 seconds.
+  A restart or missing interval never earns historical time. Traffic,
+  combat and changes in health have no XP award.
+- Actual R3.3.1 source computes `1 + floor(XP / 100)`. R4 keeps this
+  progression and tier thresholds at 1 / 5 / 10 / 20 / 40. The R4 work
+  order describes the previous formula as nonlinear, which differs from
+  the shipped baseline.
+- One World Reboot uses 100 eligible world-scope commits and adds 10
+  percentage points to the future commit reward, capped at 200%. It resets
+  the current run count and preserves XP, uptime, active incidents and
+  legacy operations. Uptime XP never unlocks Reboot or uses the multiplier.
+- Only approved, source-verified public repositories contribute to the
+  visible world. Revoking a repository suppresses its XP, run and day
+  counts, incident events and contribution toward the active world bonus.
+  A world Reboot's ongoing bonus requires at least 100 qualifying commits
+  from its original cohort that are still approved. Past awards remain
+  recorded at the rate paid. Visible XP and level can decrease on scope
+  removal while legacy history stays intact.
+
+### Earlier economy
+
+The sections below describe versions before R4.
+
 ## R3 · Commit economy
 
 | Measure | Rule |

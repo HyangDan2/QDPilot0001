@@ -1,0 +1,35 @@
+# Example only. Place maps and format in the Nginx http context.
+# Replace these paths with routes explicitly approved for measurement.
+map $uri $idle_r4_scope {
+    default                         omitted;
+    /                               page;
+    /example-service/               page;
+    ~^/example-service/download/    download;
+    ~^/example-service/             request;
+}
+
+map $uri $idle_r4_excluded {
+    default                                                   0;
+    ~*^/(?:admin/)?idle-ops(?:/|$)                             1;
+    ~*(?:^|/)(?:health|healthz|ready|readiness)(?:/|$)         1;
+}
+
+map $http_user_agent $idle_r4_automated {
+    default                                     0;
+    ""                                          1;
+    ~*(?:bot|crawler|spider|idle-ops-qa)         1;
+}
+
+map "$idle_r4_scope:$idle_r4_excluded:$idle_r4_automated" $idle_r4_loggable {
+    default                           0;
+    ~^(?:page|request|download):0:0$   1;
+}
+
+map "$idle_r4_scope:$request_method:$status:$sent_http_content_type" $idle_r4_kind {
+    default                           request;
+    ~*^page:GET:[0-9][0-9][0-9]:text/html  page;
+    ~^page:GET:304:                   page;
+    ~^download:GET:                   download;
+}
+
+log_format idle_r4 'r4v1 $msec $request_id $idle_r4_kind $status $body_bytes_sent';

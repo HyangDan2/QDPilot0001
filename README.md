@@ -1,47 +1,41 @@
 # QDPilot0001 · Idle Ops
 
-HD2Lab Idle Ops turns verified GitHub activity and agent observations into a
-shared development server room. Each tracked repository has a rack. Eligible
-commits award XP, real issues and CI failures appear as bugs, and matched
-resolution triggers a defeat animation. The existing Canvas2D renderer uses
-the six 향단이 V3.1 atlases.
+Idle Ops R4 is one shared HD2Lab server world. Approved GitHub commits and
+verified healthy uptime grow the Eternal Core. The same Canvas2D world
+contains Development, Web Gate, Power/Cooling and Data Storage and reuses
+the six 향단이 V3.1 animation states.
 
-- Public viewer `/idle-ops/` displays approved public projects and supports
-  a separate synthetic demo.
-- Admiral SSO console `/admin/idle-ops/` provides project and agent status,
-  sync requests and project Reboot after 100 eligible commits.
-- Project progress, ledger and integration observations live in the existing
-  SQLite database. Legacy progress is preserved separately.
+- `/idle-ops/` provides the read-only world, observed infrastructure and
+  web activity. The separately labeled `?demo=1` mode uses synthetic data.
+- `/admin/idle-ops/` keeps the existing Admiral SSO boundary. It provides
+  one World Reboot and retains repository, Collector and agent diagnostics.
+- The existing SQLite DB keeps repository/SHA identity, baseline and
+  audit history. A one-time v9 migration opens the shared economy.
 
 ## Local preview
 
 ```sh
 python3 -m server --dev-user hd2service --static-root static --public-root static/public \
-  --port 8123 --db /tmp/idle-ops-r3.sqlite3
+  --port 8123 --db /tmp/idle-ops-r4.sqlite3
 ```
 
-Open `http://127.0.0.1:8123/idle-ops/?demo=1` for synthetic activity or
-`http://127.0.0.1:8123/admin/idle-ops/` for the admin view. The live viewer starts
-empty until a repository is configured, verified and approved for display.
-`--dev-user` is for local testing only.
+Open [the demo](http://127.0.0.1:8123/idle-ops/?demo=1) or the
+[admin console](http://127.0.0.1:8123/admin/idle-ops/). Use `--dev-user`
+only for local testing.
 
 ## Guides
 
-- [GitHub registration and integration](docs/R3_INTEGRATIONS.md)
-- [Agent telemetry](docs/R3_AGENTS.md)
-- [API and event contract](docs/R3_API.md)
+- [R4 work order](docs/R4_SUPERVISOR_WORK_ORDER.md)
+- [R4 API, source configuration and release procedures](docs/R4_OPERATIONS.md)
+- [R4 integrated QA](docs/R4_QA.md) and [browser screenshots](docs/R4_BROWSER_QA.md)
 - [Game rules](docs/GAME_DESIGN.md), [economy](docs/ECONOMY_SPEC.md) and [animation](docs/ANIMATION_SPEC.md)
-- [DB migration and recovery](docs/DB_MIGRATION.md#r3-database-migration-and-rollback)
-- [Parity audit](docs/R3_PARITY_AUDIT.md), [integrated QA](docs/R3_QA.md) and [browser evidence](docs/R3_BROWSER_QA.md)
+- [DB migration and recovery](docs/DB_MIGRATION.md#r4-schema-v9-and-rollback)
+- [GitHub integration](docs/R3_INTEGRATIONS.md) and [agent telemetry](docs/R3_AGENTS.md)
 
-## Verification
+## Focused verification
 
 ```sh
-# The asset QA suite additionally requires Pillow and NumPy.
-python3 -m unittest discover -s tests -t .
+python3 -m unittest tests.test_eternal tests.test_infrastructure
 node --test tests/js/*.test.mjs
-python3 tools/qa_r3_runtime.py
+node tools/qa_r4_browser.mjs
 ```
-
-Production uses the existing Idle Ops systemd unit, SSO and Nginx routes.
-See the [approved scope](docs/R3_SUPERVISOR_WORK_ORDER.md) and [release procedure](docs/R3_INTEGRATIONS.md#release-and-rollback).

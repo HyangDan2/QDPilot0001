@@ -1,0 +1,22 @@
+# HTTP context. Replace homepage.example.invalid with the approved HTTPS host.
+# Original URI matches the homepage after the index file's internal redirect.
+map "$https:$host:$request_uri" $idle_r4_home {
+    default 0;
+    ~^on:homepage\.example\.invalid:/(?:\?|$) 1;
+}
+map $http_user_agent $idle_r4_home_automated {
+    default 0;
+    "" 1;
+    ~*(?:bot|crawler|spider|idle-ops-qa) 1;
+}
+map "$idle_r4_home:$idle_r4_home_automated" $idle_r4_home_loggable {
+    default 0;
+    "1:0" 1;
+}
+map "$request_method:$status:$sent_http_content_type" $idle_r4_home_kind {
+    default request;
+    ~*^GET:[0-9][0-9][0-9]:text/html page;
+    ~^GET:304: page;
+}
+log_format idle_r4_home 'r4v1 $msec $request_id $idle_r4_home_kind $status $body_bytes_sent';
+access_log /var/log/idle-ops-r4/home.log idle_r4_home if=$idle_r4_home_loggable;

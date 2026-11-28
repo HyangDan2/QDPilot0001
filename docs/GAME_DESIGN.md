@@ -1,5 +1,28 @@
 # 게임 디자인 — Idle Ops
 
+## R4 Eternal Core
+
+One shared server world contains four facilities around the Eternal Core.
+Development, Web Gate, Power/Cooling and Data Storage use the original
+racks and sprites. The room evolves at levels 1, 5, 10, 20 and 40
+(Outpost, Research Lab, Cyber Core, Quantum Nexus and Eternal Core).
+The public HUD shows aggregate commit, uptime and traffic activity without
+project navigation. Registry and per-repository diagnostics remain in the
+admin console.
+
+Normal Slimes and Packet Drones depict simulated routine processing.
+Verified service health enables that presentation even at zero observed
+traffic. Higher fresh traffic can increase ordinary spawn frequency.
+Unknown or stale health leaves neutral patrol. Real GitHub and service
+incidents have stable identities and remain active until the same source
+confirms resolution or a GitHub classification is dismissed. The
+separately labeled demo illustrates battles and feedback independently
+of the live world.
+
+### Earlier design
+
+The sections below describe versions before R4.
+
 ## R3 · Development Digital Twin
 
 - Each allowlisted repository becomes one logical rack. The level increases with

@@ -442,7 +442,10 @@ def collect(twin_store, repo, client, now=None, recover=False, window=(None, Non
         xp = 0
         earned = 0
         count = 0
-        points = twin.XP_PER_COMMIT * twin.bonus(current["reboots"]) // 10000
+        game = getattr(twin_store, "game", None)
+        points = (game.points(con, public, now) if game else
+                  twin.XP_PER_COMMIT * twin.bonus(current["reboots"]) // 10000)
+        awarded_shas = []
         duplicates = 0
         if baseline is None:
             baseline = now
@@ -460,6 +463,7 @@ def collect(twin_store, repo, client, now=None, recover=False, window=(None, Non
             if awarded:
                 xp += points
                 earned += 1
+                awarded_shas.append(identifier)
         con.execute("""
             INSERT INTO twin_collector VALUES(?,?,NULL,?)
             ON CONFLICT(repo) DO UPDATE SET attempted_at=excluded.attempted_at,error=NULL,
@@ -476,7 +480,11 @@ def collect(twin_store, repo, client, now=None, recover=False, window=(None, Non
             con.execute("DELETE FROM twin_refs WHERE repo=?", (repo,))
             con.executemany("INSERT INTO twin_refs VALUES(?,?,?)", ((repo, ref, value) for ref, value in refs.items()))
         for item in issues + ci_signals + releases:
-            twin.signal(con, repo, item, now, activity is not None)
+            transition = twin.signal(con, repo, item, now, activity is not None)
+            if game and public:
+                game.git_incident(con, repo, transition, now)
+        if game and public:
+            game.commits_collected(con, repo, awarded_shas, xp, now)
         observed_activity = [(commit_at, "commit")] if commit_at is not None else []
         observed_activity.extend((item[3], "issue" if item[1] in twin.BUG_CLASSES else item[1])
                                  for item in issues + list(ci.values()) + releases)

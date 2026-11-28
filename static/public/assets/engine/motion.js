@@ -1,33 +1,28 @@
-// Hyangdani motion state machine.
-//
-// Logical modes (idle / run / attack / repair) drive movement and the matching
-// animation state. Level-up and install celebrations are one-shot overlays that
-// pause movement, then resume the previous mode.
+// Hyangdani moves through room waypoints and uses the manifest's original
+// facing, anchors and hit frame even on diagonal paths.
 
-import { clamp, rand, MOTION, TAU } from "./config.js";
+import { clamp, rand, MOTION } from "./config.js";
 import { Animator, STATES } from "./animation.js";
-
-const MODE_STATE = { idle: "idle", run: "run", attack: "attack", repair: "repair" };
+import { canWalk, findRoute } from "./room.js";
 
 export class HeroController {
   constructor(scene) {
     this.scene = scene;
     this.animator = new Animator("idle");
     this.oneshot = null;
-    this.hero = {
-      x: 0, y: 0, targetX: 0, targetY: 0,
-      mode: "idle", timer: 1.2, dir: -1, target: null, impact: 0, hop: 0, dust: 0,
-    };
+    this.route = [];
+    this.repath = 0;
+    this.hero = { x: 0, y: 0, mode: "idle", timer: 1.2, dir: -1, target: null, impact: false, hop: 0, dust: 0 };
   }
 
   get artState() {
-    return this.oneshot ? this.oneshot.state : (MODE_STATE[this.hero.mode] || "idle");
+    // Historical art pose tools may select any of the six states directly.
+    return this.oneshot?.state ?? (STATES[this.hero.mode] ? this.hero.mode : "idle");
   }
 
   setMode(mode) {
-    if (this.hero.mode === mode) return;
     this.hero.mode = mode;
-    this.animator.play(MODE_STATE[mode] || "idle", { restart: mode === "attack" });
+    this.animator.play(mode, { restart: mode === "attack" });
   }
 
   playOnce(state) {
@@ -36,177 +31,144 @@ export class HeroController {
     this.animator.play(state, { restart: true });
   }
 
-  attackDuration() {
-    const duration = this.scene.library?.durationOf?.("attack");
-    return Number.isFinite(duration) && duration > 0 ? duration : MOTION.attackSeconds;
-  }
-
-  attackHitTime() {
-    const hit = this.scene.library?.hitSeconds?.("attack");
-    return Number.isFinite(hit) ? hit : 0.16;
-  }
-
   reset() {
     this.oneshot = null;
-    this.hero.mode = "idle";
-    this.hero.timer = 1.2;
+    this.idle(0.9);
+    Object.assign(this.hero, this.scene.heroSpot());
+  }
+
+  idle(seconds = 0.22) {
+    this.hero.target = null;
+    this.hero.timer = seconds;
     this.hero.hop = 0;
-    this.animator.play("idle");
-    this.home();
+    this.route = [];
+    this.setMode("idle");
   }
 
-  home() {
-    const scene = this.scene;
-    const spot = scene.heroSpot();
+  beginTravel(target) {
+    this.hero.target = target;
+    this.repath = 0;
+    this.route = [];
+    this.setMode("run");
+  }
+
+  startStrike() {
     const hero = this.hero;
-    hero.x = spot.x;
-    hero.y = spot.y;
-    hero.targetX = spot.x;
-    hero.targetY = spot.y;
-    hero.target = null;
-    scene.placed = true;
-  }
-
-  clamp() {
-    const scene = this.scene;
-    const top = scene.floorY + scene.height * 0.075;
-    const bottom = scene.height * 0.88;
-    const margin = scene.heroMargin;
-    this.hero.x = clamp(this.hero.x, margin, Math.max(margin, scene.width - margin));
-    this.hero.y = clamp(this.hero.y, top, bottom);
+    const enemy = hero.target.ref;
+    if (Math.abs(enemy.x - hero.x) > 2) hero.dir = enemy.x < hero.x ? -1 : 1;
+    hero.impact = false;
+    hero.hop = 0;
+    this.setMode("attack");
   }
 
   update(dt) {
-    const scene = this.scene;
     this.animator.update(dt);
+    const hero = this.hero;
     if (this.oneshot) {
       this.oneshot.remaining -= dt;
       if (this.oneshot.remaining <= 0) {
         this.oneshot = null;
-        this.animator.play(MODE_STATE[this.hero.mode] || "idle");
+        this.animator.play(hero.mode);
       }
       return;
     }
-    const hero = this.hero;
-    const floorTop = scene.floorY + scene.height * 0.075;
-    const floorBottom = scene.height * 0.88;
-
     if (hero.mode === "idle") {
-      hero.hop = 0;
       hero.timer -= dt;
       if (hero.timer <= 0) this.chooseTask();
-      return;
-    }
-
-    if (hero.mode === "run") {
-      const bug = hero.target?.kind === "bug" ? hero.target.ref : null;
-      if ((bug && !scene.canAttack(bug)) || (!bug && !scene.repairTarget(hero.target?.key))) {
+    } else if (hero.mode === "run") {
+      this.travel(dt);
+    } else if (hero.mode === "attack") {
+      if (!hero.impact && !this.scene.combat.canAttack(hero.target.ref)) {
         this.idle();
         return;
       }
-      if (bug) {
-        const margin = scene.heroMargin;
-        hero.targetX = clamp(bug.x, margin, Math.max(margin, scene.width - margin));
-        hero.targetY = clamp(bug.y + 2, floorTop, floorBottom);
+      if (this.animator.consumeHit()) {
+        hero.impact = true;
+        this.scene.hitTarget(hero.target.ref);
       }
-      const dx = hero.targetX - hero.x;
-      const dy = hero.targetY - hero.y;
-      const dist = Math.hypot(dx, dy);
-      const speed = scene.width * MOTION.speedRatio;
-      const reach = bug ? MOTION.attackRange : 6;
-      if (dist <= reach) {
-        hero.x = hero.targetX;
-        hero.y = hero.targetY;
-        if (bug) {
-          hero.impact = 0;
-          this.setMode("attack");
-          hero.timer = this.attackDuration();
+      if (this.animator.done) {
+        if (this.scene.combat.canAttack(hero.target.ref)) {
+          this.beginTravel(hero.target);
         } else {
-          hero.timer = MOTION.repairSeconds;
-          this.setMode("repair");
+          this.idle(0.12);
         }
-        return;
       }
-      const step = Math.min(dist, speed * dt);
-      hero.x += (dx / dist) * step;
-      hero.y += (dy / dist) * step;
-      hero.dir = dx >= 0 ? 1 : -1;
-      hero.hop = Math.abs(Math.sin(scene.time * MOTION.hopHz)) * -7;
-      hero.dust -= dt;
-      if (hero.dust <= 0) {
-        hero.dust = MOTION.dustHz;
-        scene.effects.particle(hero.x - hero.dir * 14, hero.y - 4, {
-          vx: -hero.dir * rand(10, 34),
-          vy: rand(-16, -2),
-          size: rand(1.5, 3.4),
-          life: rand(0.35, 0.7),
-          color: "rgba(150,140,220,0.55)",
-          gravity: 20,
-        });
-      }
-      return;
-    }
-
-    if (hero.mode === "attack") {
-      if (!hero.impact && !scene.canAttack(hero.target?.ref)) {
-        this.idle();
-        return;
-      }
-      hero.timer -= dt;
-      const elapsed = this.attackDuration() - hero.timer;
-      if (hero.impact === 0 && elapsed > this.attackHitTime()) {
-        hero.impact = 1;
-        scene.hitTarget();
-      }
-      if (hero.timer <= 0) {
-        hero.timer = rand(0.7, 1.6);
-        hero.hop = 0;
-        this.setMode("idle");
-      }
-      return;
-    }
-
-    if (hero.mode === "repair") {
-      if (!scene.repairTarget(hero.target?.key)) {
+    } else if (hero.mode === "repair") {
+      if (this.scene.combat.incidents.has(hero.target.id)) {
         this.idle();
         return;
       }
       hero.timer -= dt;
       if (hero.timer <= 0) {
-        const { x, y } = hero;
-        scene.effects.burst(x, y - scene.bugSize * 0.8, "#8b6bff", 8, 110);
-        scene.effects.ring(x, y - scene.bugSize * 0.8, "#8b6bff", 46);
-        hero.hop = 0;
-        hero.timer = rand(0.5, 1.3);
-        this.setMode("idle");
+        this.scene.effects.ring(hero.x, hero.y - 12, "#7ef7ba", 32);
+        this.idle();
       }
     }
   }
 
-  idle() {
-    this.hero.target = null;
-    this.hero.timer = 0.25;
-    this.hero.hop = 0;
-    this.setMode("idle");
+  travel(dt) {
+    const scene = this.scene;
+    const hero = this.hero;
+    const target = hero.target;
+    const enemy = target.kind === "combat" ? target.ref : null;
+    if ((enemy && !scene.combat.canAttack(enemy)) || (target.kind === "repair" && scene.combat.incidents.has(target.id))) {
+      this.idle();
+      return;
+    }
+    const finish = enemy || target.point;
+    const reach = enemy ? MOTION.attackRange : 4;
+    if (Math.hypot(finish.x - hero.x, finish.y - hero.y) <= reach && canWalk(hero, finish, scene.room)) {
+      if (enemy) this.startStrike();
+      else if (target.kind === "repair") {
+        hero.hop = 0;
+        hero.timer = this.animator.duration("repair") || MOTION.repairSeconds;
+        this.setMode("repair");
+      } else {
+        this.idle(rand(0.5, 1.1));
+      }
+      return;
+    }
+
+    this.repath -= dt;
+    if (!this.route.length || (enemy && this.repath <= 0)) {
+      this.route = findRoute(hero, finish, scene.room);
+      this.repath = 0.3;
+    }
+    const point = this.route[0];
+    if (!point) {
+      this.idle();
+      return;
+    }
+    const dx = point.x - hero.x;
+    const dy = point.y - hero.y;
+    const distance = Math.hypot(dx, dy);
+    const speed = scene.room.compact ? MOTION.speed * 0.84 : MOTION.speed;
+    const fraction = distance > 0 ? clamp(speed * dt / distance, 0, 1) : 1;
+    hero.x += dx * fraction;
+    hero.y += dy * fraction;
+    if (fraction === 1) this.route.shift();
+    if (Math.abs(dx) > 2) hero.dir = dx < 0 ? -1 : 1;
+    hero.hop = -Math.abs(Math.sin(scene.time * MOTION.hopHz)) * 4;
+    hero.dust -= dt;
+    if (hero.dust <= 0) {
+      hero.dust = MOTION.dustHz;
+      scene.effects.particle(hero.x - hero.dir * 8, hero.y, {
+        vx: -hero.dir * rand(8, 20), vy: -12, size: 2.2, life: 0.35, color: "#778bb5", gravity: 20,
+      });
+    }
   }
 
   chooseTask() {
     const scene = this.scene;
-    const hero = this.hero;
-    const margin = scene.heroMargin;
-    const target = scene.bugs.find((bug) => scene.canAttack(bug));
-    const repair = target ? null : scene.repairTarget();
-    if (!target && !repair) {
-      this.idle();
-      return;
+    const repair = scene.repairJob;
+    if (repair) {
+      scene.repairJob = null;
+      if (!scene.combat.incidents.has(repair.id)) {
+        this.beginTravel({ kind: "repair", ...repair });
+        return;
+      }
     }
-    hero.target = target ? { kind: "bug", ref: target } : { kind: "rack", key: repair.key };
-    hero.targetX = clamp(target?.x ?? repair.rack.x, margin, Math.max(margin, scene.width - margin));
-    hero.targetY = clamp(target ? target.y + 2 : repair.rack.base + scene.height * 0.21,
-      scene.floorY + scene.height * 0.075, scene.height * 0.88);
-    this.setMode("run");
-    hero.timer = 0;
+    const enemy = scene.combat.nextTarget(this.hero);
+    this.beginTravel(enemy ? { kind: "combat", ref: enemy } : { kind: "patrol", point: scene.patrolPoint() });
   }
 }
-
-export { TAU };

@@ -1,0 +1,10 @@
+{
+  "disk_path": "/mnt/example-volume",
+  "temperature_path": "/sys/class/thermal/thermal_zone0/temp",
+  "heat_open_c": 80,
+  "heat_clear_c": 75,
+  "network_interfaces": ["eth0"],
+  "storage_metrics_path": "/run/example-storage-metrics/host.json",
+  "admin_auth_socket": "/run/example-admin-auth/auth.sock",
+  "admin_auth_host": "auth.example.invalid"
+}

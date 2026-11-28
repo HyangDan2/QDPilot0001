@@ -1,5 +1,35 @@
 # QDPilot0001 Idle Ops — DB 마이그레이션·백업·복구
 
+## R4 schema v9 and rollback
+
+Schema v9 is additive. The first R4 web or Collector startup imports the
+approved and verified public project projections into `r4_repo_progress`
+and records an audit row and singleton activation marker in the same
+transaction. Its ledger comparison reports any discrepancies for review.
+It preserves the original projection in case of a discrepancy and never
+adds the old ledger sum to the imported XP. Public run counts and the
+highest in-scope legacy bonus are preserved. New tables track verified
+uptime, recent eligible commits, World Reboot audit/scope and bounded
+events. Existing project, SHA, repository and historical operation
+records remain in place.
+
+1. Before switching the release, pause the Collector and create a
+   verified v8 SQLite backup with `python3 -m server.backup create --db
+   <live-db> --kind pre-deploy`. Verify the archive using `server.backup
+   verify`, retain the prior release reference, and preserve deployed
+   configuration and units. Perform the restore rehearsal on a copy.
+2. Start R4 using the existing account and service structure. Verify
+   readiness, schema v9, one migration audit entry, correct approved
+   world XP and run counts, and review any conflicts before resuming
+   Collector rotation. Uptime starts at zero at activation.
+3. For rollback, stop R4 and the Collector, retain a copy of the R4 DB,
+   then use the R4 backup CLI to restore the verified v8 archive. Restore
+   the previous release pointer and saved config, then verify its routes
+   and scheduler. R3 refuses to open the newer schema. The v8 rollback
+   archive predates R4 awards, so retain the R4 archive for reconciliation
+   if an active R4 interval must be rolled back.
+
+
 ## R3 database migration and rollback
 
 R3.3.1 repository coverage uses schema v8. Version 5 adds the GitHub repository/ref and commit ledgers, issue/CI

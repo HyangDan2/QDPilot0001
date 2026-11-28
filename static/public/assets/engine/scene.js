@@ -14,6 +14,7 @@ const MAX_CONFIRMATION_SECONDS = 45;
 export class WorldScene {
   constructor(canvas, options = {}) {
     this.canvas = canvas;
+    this.onLayout = options.onLayout;
     this.ctx = canvas.getContext("2d", { alpha: false });
     this.library = new SpriteLibrary();
     this.loaded = false;
@@ -132,6 +133,7 @@ export class WorldScene {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const previous = this.room;
     this.room = layoutWorld(width, height, this.level);
+    this.onLayout?.(this.room);
     if (!previous || previous.compact !== this.room.compact) {
       this.hero.reset();
       for (const enemy of this.combat.enemies) this.combat.place(enemy, this.room);

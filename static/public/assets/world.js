@@ -77,7 +77,7 @@ function age(at) {
 
 function setSync(text, indicator) {
   $("sync-state").textContent = text;
-  $("sync-state").dataset.indicator = indicator;
+  $("sync").dataset.indicator = indicator;
 }
 
 function setLowMotion(value) {
@@ -102,6 +102,11 @@ function renderWorld(world) {
   $("world-level").textContent = reading(world.level);
   $("world-xp").textContent = reading(world.xp);
   $("world-today").textContent = reading(world.todayEligibleCommits);
+  $("detail-commits").textContent = reading(world.todayEligibleCommits);
+  $("detail-commit-xp").textContent = reading(world.commitXp, (xp) => `${formatter.format(xp)} XP`);
+  $("detail-level").textContent = reading(world.level);
+  $("detail-xp").textContent = reading(world.xp, (xp) => `${formatter.format(xp)} XP`);
+  $("detail-bonus").textContent = reading(world.bonusBps, (bps) => `×${decimal.format(bps / 10000)}`);
   const progress = $("world-progress");
   progress.max = world.levelXpRequired;
   progress.value = world.levelXp;
@@ -128,14 +133,20 @@ function renderSources(infrastructure, disconnected) {
   for (const id of ["cpu", "ram", "disk"]) {
     $(`resource-${id}`).textContent = reading(resource[id], (number) => `${decimal.format(number)}%`);
   }
+  const diskState = Number.isFinite(resource.disk) ? resourceState : "unknown";
+  sourceState($("storage-freshness"), diskState, freshnessLabels[diskState] ?? freshnessLabels.unknown,
+    diskState === "unknown" ? null : resources.observedAt);
   $("resource-temperature").textContent = reading(resource.temperature, (number) => `${decimal.format(number)} °C`);
   const rate = (number) => reading(number, (value) => `${bytes(value)}/s`);
   $("resource-network").textContent = resource.network
     ? `${rate(resource.network.rxBytesPerSec)} · ${rate(resource.network.txBytesPerSec)}`
     : "—";
 
-  const trafficState = disconnected && traffic.state === "live" ? "stale" : traffic.state;
+  const expiredTraffic = Number.isFinite(traffic.expiresAt) && now() > traffic.expiresAt;
+  const trafficState = (disconnected || expiredTraffic) && traffic.state === "live" ? "stale" : traffic.state;
   sourceState($("traffic-freshness"), trafficState, freshnessLabels[trafficState] ?? freshnessLabels.unknown,
+    traffic.observedAt);
+  sourceState($("sync-traffic"), trafficState, freshnessLabels[trafficState] ?? freshnessLabels.unknown,
     traffic.observedAt);
   const data = trafficState === "unknown" ? {} : traffic;
   $("traffic-period").textContent = Number.isFinite(traffic.windowSeconds) ? `최근 ${duration(traffic.windowSeconds)} 집계` : "";
@@ -189,6 +200,9 @@ function renderFeed(events, gap) {
 
 function render(result, fresh, animate, gap) {
   renderWorld(result.world);
+  $("last-sync").textContent = Number.isFinite(result.serverTime)
+    ? new Date(result.serverTime * 1000).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul" }) + " KST" : "—";
+  $("sync-development").textContent = "집계 연결됨";
   renderSources(result.infrastructure, false);
   const incidents = result.incidentCount ?? result.incidents.filter((item) => item.active).length;
   $("incident-count").textContent = `실제 미해결 장애 ${reading(incidents)}건`;
@@ -243,6 +257,7 @@ async function load() {
     }
     connectionLost = true;
     setSync(snapshot ? "연결 지연" : "연결 실패", "stale");
+    $("sync-development").textContent = snapshot ? "마지막 집계 표시 중" : "연결 대기 중";
     $("connection-message").textContent = snapshot
       ? "연결이 지연되어 마지막으로 받은 상태를 표시합니다."
       : "서버에 연결하지 못했습니다.";
@@ -277,13 +292,61 @@ async function toggleWatch() {
   updateWatch();
 }
 
+const dialog = $("world-details");
+const detailTitles = {
+  development: "개발", web: "웹 게이트", cooling: "전력·냉각", storage: "데이터 저장",
+  core: "중앙 코어", sync: "연결 상태", feed: "월드 기록",
+};
+const detailSections = dialog.querySelectorAll("[data-detail]");
+const facilityButtons = new Map(
+  [...$("facilities").querySelectorAll("[data-room]")].map((button) => [button.dataset.room, button]),
+);
+let pointerOnBackdrop = false;
+
+function openDetail(id) {
+  for (const section of detailSections) section.hidden = section.dataset.detail !== id;
+  $("detail-title").textContent = detailTitles[id];
+  dialog.showModal();
+  dialog.querySelector(".detail-body").scrollTop = 0;
+}
+
+for (const button of facilityButtons.values()) {
+  button.addEventListener("click", () => openDetail(button.dataset.room));
+}
+$("sync").addEventListener("click", () => openDetail("sync"));
+$("feed-button").addEventListener("click", () => openDetail("feed"));
+dialog.addEventListener("pointerdown", (event) => { pointerOnBackdrop = event.target === dialog; });
+dialog.addEventListener("click", (event) => {
+  if (pointerOnBackdrop && event.target === dialog) dialog.close();
+  pointerOnBackdrop = false;
+});
+
+function alignFacilities({ facilities, core, offsetX, offsetY, scale }) {
+  // Include the visible labels and a few logical pixels of screen shake.
+  const regions = facilities.map(({ id, x, y, w, h }) => ({
+    id, left: x - w / 2 - 5, top: y - h / 2 - 23, width: w + 10, height: h + 28,
+  }));
+  regions.push({
+    id: "core", left: core.x - 95, top: core.y - core.radius - 32,
+    width: 190, height: 2 * core.radius + 38,
+  });
+  for (const { id, left, top, width, height } of regions) {
+    Object.assign(facilityButtons.get(id).style, {
+      left: `${offsetX + left * scale}px`, top: `${offsetY + top * scale}px`,
+      width: `${width * scale}px`, height: `${height * scale}px`,
+    });
+  }
+}
+
 try {
   const canvas = $("scene");
   if (!canvas.getContext("2d")) throw new Error("Canvas unavailable");
-  scene = new WorldScene(canvas, { demo });
+  scene = new WorldScene(canvas, { demo, onLayout: alignFacilities });
   if ("ResizeObserver" in window) new ResizeObserver(() => scene.resize()).observe(canvas);
+  document.addEventListener("fullscreenchange", scene.resize);
 } catch (error) {
   $("canvas-fallback").hidden = false;
+  $("facilities").classList.add("is-fallback");
 }
 try { lowMotion = localStorage.getItem(motionKey) === "low"; } catch (error) { /* blocked storage */ }
 setLowMotion(lowMotion);
@@ -295,13 +358,11 @@ $("demo-badge").hidden = !demo;
 if (demo) {
   $("mode-link").href = "./";
   $("mode-link").textContent = "실시간 보기";
-  // The theater is also usable fullscreen, where the global badge is hidden.
-  $("theater-title").textContent = "코어 관전 · 데모";
 }
 watch.addEventListener("click", toggleWatch);
 document.addEventListener("fullscreenchange", updateWatch);
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && theater.classList.contains("is-watch")) toggleWatch();
+  if (event.key === "Escape" && !dialog.open && theater.classList.contains("is-watch")) toggleWatch();
 });
 $("retry").addEventListener("click", load);
 window.addEventListener("online", load);

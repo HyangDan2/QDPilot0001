@@ -246,3 +246,28 @@ dialog ol { padding-left: 22px; }
 @media (max-width: 360px) {
   .panel-head, .resource-list li { padding-inline: 12px; }
 }
+
+.source-list {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0 18px 16px;
+  font-size: 13px;
+}
+.source-list div {
+  display: grid;
+  grid-template-columns: minmax(105px, 1fr) minmax(0, 2fr);
+  align-items: baseline;
+  gap: 10px;
+  padding-block: 7px;
+  border-top: 1px solid var(--border);
+}
+.source-list dt { color: var(--muted); }
+.source-list dd { margin: 0; }
+.source-list .is-stale { color: var(--warn); }
+#award-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#reboot-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+@media (max-width: 360px) {
+  #award-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

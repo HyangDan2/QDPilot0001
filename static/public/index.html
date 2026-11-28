@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#0b0b15">
-  <meta name="description" content="GitHub 개발 활동과 AI 에이전트 상태를 관전하는 HD2Lab 서버실.">
-  <title>Idle Ops · HD2Lab</title>
+  <meta name="description" content="HD2Lab의 서버 가동과 개발 활동을 하나의 게임 월드에서 관전합니다.">
+  <title>Eternal Core · Idle Ops</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/world.css">
   <script type="module" src="assets/world.js"></script>
@@ -26,8 +26,8 @@
   <main id="main" class="shell">
     <header class="intro">
       <div>
-        <h1>개발 관제실</h1>
-        <p>GitHub 프로젝트와 에이전트 활동을 공유 서버실에서 관전합니다.</p>
+        <h1>Eternal Core</h1>
+        <p>HD2Lab의 서버 가동과 개발 활동을 담은 하나의 월드</p>
       </div>
       <div class="mode">
         <span id="demo-badge" class="mode-badge" hidden>데모 · 예시 데이터</span>
@@ -35,78 +35,104 @@
       </div>
     </header>
 
-    <div class="dashboard">
-      <section id="theater" class="theater panel" aria-labelledby="theater-title">
-        <header class="panel-head theater-head">
-          <div>
-            <h2 id="theater-title">공유 서버실</h2>
-            <p id="room-caption">실제 개발 활동을 게임 속 랙과 캐릭터로 표시합니다.</p>
-          </div>
-          <div class="theater-controls">
-            <button id="motion-toggle" class="quiet" type="button" aria-pressed="false">연출 줄이기</button>
-            <button id="watch" class="quiet" type="button" aria-pressed="false">전체 화면</button>
-            <button id="drawer-open" class="quiet" type="button" aria-haspopup="dialog">프로젝트</button>
-          </div>
-        </header>
-        <div id="world-hud" class="world-hud" hidden>
-          <strong id="world-level"></strong>
-          <progress id="world-progress" value="0" max="100" aria-label="다음 월드 레벨까지"></progress>
-          <span id="world-xp"></span>
-        </div>
-        <div class="viewport">
-          <canvas id="scene" aria-hidden="true"></canvas>
-          <div id="canvas-fallback" class="canvas-fallback" hidden>이 브라우저에서 서버실 연출을 표시할 수 없습니다.</div>
-          <p id="room-counts" class="room-counts">프로젝트 현황 확인 중</p>
-        </div>
-        <footer class="theater-foot">
-          <p>레벨과 XP는 게임 지표입니다.</p>
-          <div id="rack-pages" class="rack-pages" hidden>
-            <button id="page-prev" class="quiet" type="button" aria-label="이전 랙 페이지">‹</button>
-            <span id="rack-page" aria-live="polite"></span>
-            <button id="page-next" class="quiet" type="button" aria-label="다음 랙 페이지">›</button>
-          </div>
-        </footer>
-      </section>
-
-      <div id="project-home">
-        <section id="project-panel" class="panel" aria-labelledby="projects-title">
-          <header class="panel-head">
-            <h2 id="projects-title">프로젝트</h2>
-            <button id="drawer-close" class="quiet" type="button" hidden>닫기</button>
-          </header>
-          <div class="panel-body project-body">
-            <label for="project-filter">관전 범위</label>
-            <select id="project-filter"><option value="">전체 프로젝트</option></select>
-            <div id="project-details"></div>
-          </div>
-        </section>
-      </div>
-
-      <section class="panel" aria-labelledby="feed-title">
-        <header class="panel-head">
-          <h2 id="feed-title">개발 활동</h2>
-          <p id="feed-scope">전체 프로젝트</p>
-        </header>
-        <p id="feed-empty" class="panel-body empty">아직 기록된 활동이 없습니다.</p>
-        <p id="feed-gap" class="panel-body empty" hidden>동기화 간격이 길어 최근 활동부터 표시합니다.</p>
-        <ol id="feed-list" class="feed"></ol>
-      </section>
-
-      <section class="panel" aria-labelledby="agent-title">
-        <header class="panel-head">
-          <h2 id="agent-title">에이전트 상태</h2>
-        </header>
-        <p id="agent-empty" class="panel-body empty">아직 관측된 에이전트가 없습니다.</p>
-        <ul id="agent-list" class="agents"></ul>
-      </section>
-    </div>
-
     <p id="connection-error" class="connection-error" role="status" hidden>
       <span id="connection-message">서버에 연결하지 못했습니다.</span>
       <button id="retry" class="quiet" type="button">다시 시도</button>
     </p>
-    <noscript><p class="connection-error">개발 관제실은 JavaScript가 필요합니다.</p></noscript>
+    <div class="dashboard">
+      <section id="theater" class="theater panel" aria-labelledby="theater-title">
+        <header class="panel-head theater-head">
+          <div>
+            <h2 id="theater-title">코어 관전</h2>
+            <p id="service-status" class="source-state" data-state="unknown">가동 상태 확인 중</p>
+          </div>
+          <div class="theater-controls">
+            <button id="motion-toggle" class="quiet" type="button" aria-pressed="false">연출 줄이기</button>
+            <button id="watch" class="quiet" type="button" aria-pressed="false">전체 화면</button>
+          </div>
+        </header>
+        <div id="world-hud" class="world-hud" hidden>
+          <div class="core-metrics">
+            <div><span>코어 레벨</span><strong id="world-level"></strong></div>
+            <div><span>월드 XP</span><strong id="world-xp"></strong></div>
+            <div><span>오늘 커밋 · KST</span><strong id="world-today"></strong></div>
+          </div>
+          <div class="core-progress">
+            <progress id="world-progress" aria-label="다음 코어 레벨까지"></progress>
+            <span id="world-level-progress"></span>
+          </div>
+        </div>
+        <div class="viewport">
+          <canvas id="scene" aria-hidden="true"></canvas>
+          <div id="canvas-fallback" class="canvas-fallback" hidden>이 브라우저에서 서버실 연출을 표시할 수 없습니다.</div>
+        </div>
+        <footer class="theater-foot">
+          <p>일반 몬스터는 가상 전투입니다. 실제 장애는 관측 기록에 표시합니다.</p>
+          <p id="incident-count">실제 미해결 장애 확인 중</p>
+        </footer>
+      </section>
+
+      <div class="observations">
+        <section class="panel" aria-labelledby="uptime-title">
+          <header class="panel-head">
+            <h2 id="uptime-title">가동 시간</h2>
+            <p id="health-freshness" class="source-state" data-state="unknown">관측 없음</p>
+          </header>
+          <div class="panel-body">
+            <dl class="reading-list">
+              <div><dt>검증된 누적 정상 가동</dt><dd id="healthy-time">—</dd></div>
+              <div><dt>현재 호스트 가동</dt><dd id="host-uptime">—</dd></div>
+            </dl>
+            <div class="uptime-reward">
+              <div><strong>다음 +10 XP</strong><span id="uptime-remaining">—</span></div>
+              <progress id="uptime-progress" aria-label="다음 가동 보상까지" max="86400"></progress>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="traffic-title">
+          <header class="panel-head">
+            <h2 id="traffic-title">웹 활동</h2>
+            <p id="traffic-freshness" class="source-state" data-state="unknown">관측 없음</p>
+          </header>
+          <div class="panel-body">
+            <p id="traffic-period" class="metric-note"></p>
+            <dl class="reading-grid">
+              <div><dt>페이지 조회</dt><dd id="traffic-page-views">—</dd></div>
+              <div><dt>요청</dt><dd id="traffic-requests">—</dd></div>
+              <div><dt>다운로드</dt><dd id="traffic-downloads">—</dd></div>
+              <div><dt>5xx 응답</dt><dd id="traffic-errors">—</dd></div>
+              <div><dt>전송량</dt><dd id="traffic-bytes">—</dd></div>
+            </dl>
+            <p id="traffic-sessions" class="metric-note">세션 집계 미제공</p>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="resources-title">
+          <header class="panel-head">
+            <h2 id="resources-title">서버 자원</h2>
+            <p id="resources-freshness" class="source-state" data-state="unknown">관측 없음</p>
+          </header>
+          <dl class="panel-body reading-grid">
+            <div><dt>CPU</dt><dd id="resource-cpu">—</dd></div>
+            <div><dt>메모리</dt><dd id="resource-ram">—</dd></div>
+            <div><dt>디스크</dt><dd id="resource-disk">—</dd></div>
+            <div><dt>온도</dt><dd id="resource-temperature">—</dd></div>
+            <div class="wide"><dt>네트워크 수신 · 송신</dt><dd id="resource-network">—</dd></div>
+          </dl>
+        </section>
+      </div>
+
+      <section class="panel event-panel" aria-labelledby="feed-title">
+        <header class="panel-head">
+          <h2 id="feed-title">월드 기록</h2>
+        </header>
+        <p id="feed-empty" class="panel-body empty">아직 관측된 활동이 없습니다.</p>
+        <p id="feed-gap" class="panel-body empty" hidden>동기화 간격이 길어 최근 활동부터 표시합니다.</p>
+        <ol id="feed-list" class="feed"></ol>
+      </section>
+    </div>
+    <noscript><p class="connection-error">Eternal Core 관전은 JavaScript가 필요합니다.</p></noscript>
   </main>
-  <dialog id="project-drawer" class="drawer" aria-labelledby="projects-title"></dialog>
 </body>
 </html>

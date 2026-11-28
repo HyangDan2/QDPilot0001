@@ -10,9 +10,10 @@ import stat
 import sys
 
 from .api import Server
-from .r3_api import make_twin_handler
-from .r3_config import load_deployment
-from .twin import Twin
+from .eternal import PUBLIC_METRICS, World
+from .infrastructure import Sampler, load_sources
+from .r4_api import make_world_handler
+from .r3_config import load_deployment, read_config
 from .store import Store
 
 
@@ -45,13 +46,23 @@ def main(argv=None):
     parser.add_argument("--public-root", help="serve the public world UI from this folder (local preview only)")
     args = parser.parse_args(argv)
 
-    projects, tokens, webhook_secret, policy = load_deployment()
+    config = read_config()
+    projects, tokens, webhook_secret, policy = load_deployment(config)
+    sources = load_sources(config.get("infrastructure"), state_dir=os.path.dirname(os.path.abspath(args.db)))
+    public_metrics = config.get("public_metrics", [])
+    if (not isinstance(public_metrics, list)
+            or any(not isinstance(key, str) or key not in PUBLIC_METRICS for key in public_metrics)):
+        raise ValueError("invalid public_metrics allowlist")
     store = Store(args.db, preserve_legacy=True)
     # ``server.backup restore`` refuses to replace the file while this lock is
     # held, so an accidental online restore cannot race the running service.
     service_lock = store.acquire_service_lock()
-    handler = make_twin_handler(
-        Twin(store, projects, tokens, policy), webhook_secret,
+    world = World(store, projects, tokens, policy, heat_thresholds=(sources.heat_open_c, sources.heat_clear_c))
+    world.public_metrics = frozenset(public_metrics)
+    sampler = Sampler(sources, store.readiness, world.ingest_health)
+    world.sources = sampler
+    handler = make_world_handler(
+        world, webhook_secret,
         dev_user=args.dev_user,
         dev_role=args.dev_role or ("admiral" if args.dev_user else None),
         dev_account_role=args.dev_account_role,
@@ -72,10 +83,12 @@ def main(argv=None):
 
     signal.signal(signal.SIGTERM, stop)
     try:
+        sampler.start()
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        sampler.stop()
         server.server_close()
         if args.uds and os.path.exists(args.uds):
             os.unlink(args.uds)

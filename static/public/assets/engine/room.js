@@ -1,35 +1,107 @@
-// Server-room layout and painting. Each visible project owns one rack.
+// A fitted overhead room. Coordinates are logical units shared by drawing
+// and movement. The same room fits narrow and wide viewports.
 
-import { TAU, TIERS } from "./config.js";
-import { roundRect, hexAlpha } from "./effects.js";
+import { TAU, clamp } from "./config.js";
+import { hexAlpha, roundRect } from "./effects.js";
 
-export function rackBudget(width) {
-  return width < 520 ? 3 : width < 760 ? 5 : width < 1080 ? 7 : 9;
-}
+const STAGES = [
+  { level: 1, name: "Outpost", color: "#73c8ee" },
+  { level: 5, name: "Research Lab", color: "#75e3bf" },
+  { level: 10, name: "Cyber Core", color: "#a9a0ff" },
+  { level: 20, name: "Quantum Nexus", color: "#e79cff" },
+  { level: 40, name: "Eternal Core", color: "#f9c87b" },
+];
 
-export function layoutProjectRacks({ width, height, floorY, projects }) {
-  const count = projects.length;
-  const gap = Math.min(20, width * 0.025);
-  const rackW = Math.max(14, Math.min(108, (width * 0.86 - gap * (count - 1)) / Math.max(1, count)));
-  const startX = (width - (rackW + gap) * (count - 1)) / 2;
-  return {
-    racks: projects.map((project, index) => {
-      const tier = projectTier(project);
-      const def = TIERS[tier];
-      return {
-        projectId: String(project.id),
-        label: project.name,
-        tier, def, x: startX + index * (rackW + gap), w: rackW,
-        h: Math.max(32, height * def.height), base: floorY + 2,
-        phase: index * 0.83, pulse: 0, installing: 0,
-      };
-    }),
-    emptySlot: count ? null : { x: width / 2, y: floorY, w: rackW },
+const FACILITIES = [
+  { id: "development", name: "개발", color: "#8dacf9", column: -1, row: -1 },
+  { id: "web", name: "웹 게이트", color: "#60e7d8", column: 1, row: -1 },
+  { id: "cooling", name: "전력·냉각", color: "#f4ad78", column: -1, row: 1 },
+  { id: "storage", name: "데이터 저장", color: "#c9a2ff", column: 1, row: 1 },
+];
+
+export function layoutWorld(screenWidth, screenHeight, level = 1) {
+  const compact = screenWidth / screenHeight < 1.15;
+  const width = compact ? 460 : 840;
+  const height = compact ? 560 : 510;
+  const stage = STAGES.reduce((current, candidate) => level >= candidate.level ? candidate : current);
+  const tier = STAGES.indexOf(stage);
+  const core = { x: width / 2, y: height * 0.49, radius: compact ? 43 : 54 };
+  const facilities = FACILITIES.map((facility) => {
+    const x = width * (0.5 + facility.column * 0.285);
+    const y = height * (0.5 + facility.row * 0.275);
+    return { ...facility, x, y, w: compact ? 145 : 214, h: compact ? 104 : 96,
+      approach: { x, y: y + (compact ? 56 : 50) } };
+  });
+  const scale = Math.min(screenWidth / width, screenHeight / height);
+  const clearance = core.radius + 17;
+  const obstacle = {
+    left: core.x - clearance, right: core.x + clearance,
+    top: core.y - clearance, bottom: core.y + clearance,
   };
+  const obstacles = [obstacle, ...facilities.map(({ x, y, w, h }) => ({
+    left: x - w * 0.38, right: x + w * 0.38, top: y - h * 0.28, bottom: y + h * 0.32,
+  }))];
+  const corners = obstacles.flatMap(({ left, right, top, bottom }) => [
+    { x: left - 8, y: top - 8 }, { x: right + 8, y: top - 8 },
+    { x: right + 8, y: bottom + 8 }, { x: left - 8, y: bottom + 8 },
+  ]);
+  const home = { x: core.x, y: obstacle.bottom + 23 };
+  return { width, height, scale, compact, core, stage, tier, facilities, obstacles, corners, home,
+    offsetX: (screenWidth - width * scale) / 2, offsetY: (screenHeight - height * scale) / 2 };
 }
 
-export function projectTier(project) {
-  return Object.prototype.hasOwnProperty.call(TIERS, project.tier) ? project.tier : "cache";
+export function clearPath(start, end, obstacle) {
+  let enter = 0;
+  let exit = 1;
+  for (const [axis, low, high] of [["x", obstacle.left, obstacle.right], ["y", obstacle.top, obstacle.bottom]]) {
+    const delta = end[axis] - start[axis];
+    if (Math.abs(delta) < 1e-6) {
+      if (start[axis] < low || start[axis] > high) return true;
+      continue;
+    }
+    const a = (low - start[axis]) / delta;
+    const b = (high - start[axis]) / delta;
+    enter = Math.max(enter, Math.min(a, b));
+    exit = Math.min(exit, Math.max(a, b));
+    if (enter > exit) return true;
+  }
+  return false;
+}
+
+export function canWalk(start, target, room) {
+  return room.obstacles.every((obstacle) => clearPath(start, target, obstacle));
+}
+
+export function findRoute(start, target, room) {
+  if (canWalk(start, target, room)) return [target];
+  const nodes = [start, ...room.corners, target];
+  const finish = nodes.length - 1;
+  const costs = nodes.map(() => Infinity);
+  const parent = nodes.map(() => -1);
+  const visited = new Set();
+  costs[0] = 0;
+  while (visited.size < nodes.length) {
+    let next = -1;
+    for (let index = 0; index <= finish; index += 1) {
+      if (!visited.has(index) && costs[index] < (next < 0 ? Infinity : costs[next])) next = index;
+    }
+    if (next === finish || next === -1) break;
+    visited.add(next);
+    for (let index = 1; index <= finish; index += 1) {
+      if (visited.has(index) || !canWalk(nodes[next], nodes[index], room)) continue;
+      const cost = costs[next] + Math.hypot(nodes[next].x - nodes[index].x, nodes[next].y - nodes[index].y);
+      if (cost >= costs[index]) continue;
+      costs[index] = cost;
+      parent[index] = next;
+    }
+  }
+  const route = [];
+  for (let index = finish; parent[index] >= 0; index = parent[index]) route.unshift(nodes[index]);
+  return route;
+}
+
+export function floorPoint(room, point) {
+  return { x: clamp(point.x, 38, room.width - 38), y: clamp(point.y, 103, room.height - 32) };
 }
 
 export class RoomPainter {
@@ -38,235 +110,181 @@ export class RoomPainter {
     this.key = "";
   }
 
-  draw(ctx, { width, height, floorY, dpr, motion, time }) {
-    const key = `${width}x${height}@${dpr}`;
+  draw(ctx, room, resolution) {
+    const key = `${room.width}×${room.height}@${resolution.toFixed(2)}`;
     if (key !== this.key) {
-      this.canvas = paintStatic(width, height, floorY, dpr);
       this.key = key;
+      this.canvas = document.createElement("canvas");
+      this.canvas.width = Math.max(1, Math.round(room.width * resolution));
+      this.canvas.height = Math.max(1, Math.round(room.height * resolution));
+      const background = this.canvas.getContext("2d");
+      background.scale(this.canvas.width / room.width, this.canvas.height / room.height);
+      paintFloor(background, room);
     }
-    if (this.canvas) ctx.drawImage(this.canvas, 0, 0, width, height);
-    if (motion) {
-      drawBeam(ctx, width, height, floorY, time);
-      drawMotes(ctx, width, height, time);
-    }
+    ctx.drawImage(this.canvas, 0, 0, room.width, room.height);
   }
 }
 
-function paintStatic(width, height, floorY, dpr) {
-  if (typeof document === "undefined") return null;
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(width * dpr));
-  canvas.height = Math.max(1, Math.round(height * dpr));
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-  const wall = ctx.createLinearGradient(0, 0, 0, height);
-  wall.addColorStop(0, "#090916");
-  wall.addColorStop(0.35, "#101026");
-  wall.addColorStop(0.62, "#171335");
-  wall.addColorStop(1, "#07070f");
-  ctx.fillStyle = wall;
-  ctx.fillRect(0, 0, width, height);
-
-  const glow = ctx.createRadialGradient(width * 0.5, floorY * 0.7, 10, width * 0.5, floorY * 0.7, width * 0.62);
-  glow.addColorStop(0, "rgba(110, 85, 255, 0.2)");
-  glow.addColorStop(0.55, "rgba(80, 60, 200, 0.05)");
-  glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+function paintFloor(ctx, room) {
+  const { core, width, height, facilities } = room;
+  const glow = ctx.createRadialGradient(core.x, core.y, 0, core.x, core.y, width * 0.56);
+  glow.addColorStop(0, "#232540");
+  glow.addColorStop(1, "#080d1b");
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, width, height);
-
-  for (let i = 0; i < 3; i += 1) {
-    const y = height * (0.05 + i * 0.035);
-    const inset = width * (0.1 + i * 0.05);
-    ctx.fillStyle = "rgba(139, 107, 255, 0.06)";
-    ctx.fillRect(inset, y, width - inset * 2, 2);
-  }
-
-  const panel = width / 8;
-  for (let i = 0; i < 8; i += 1) {
-    const x = i * panel;
-    ctx.fillStyle = i % 2 ? "rgba(255,255,255,0.012)" : "rgba(0,0,0,0.09)";
-    ctx.fillRect(x, height * 0.12, panel, floorY - height * 0.12);
-    ctx.strokeStyle = "rgba(151, 138, 255, 0.06)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(x, height * 0.12);
-    ctx.lineTo(x, floorY);
-    ctx.stroke();
-  }
-  ctx.fillStyle = "rgba(6, 6, 15, 0.85)";
-  ctx.fillRect(0, height * 0.12, width, 10);
-  ctx.fillStyle = "rgba(139, 107, 255, 0.12)";
-  ctx.fillRect(0, floorY - 3, width, 3);
-
-  const floor = ctx.createLinearGradient(0, floorY, 0, height);
-  floor.addColorStop(0, "#171331");
-  floor.addColorStop(0.5, "#0d0b1d");
-  floor.addColorStop(1, "#07070f");
-  ctx.fillStyle = floor;
-  ctx.fillRect(0, floorY, width, height - floorY);
-
-  ctx.save();
+  ctx.strokeStyle = "#3c48684a";
   ctx.lineWidth = 1;
-  ctx.strokeStyle = "rgba(139, 107, 255, 0.13)";
-  for (let i = -8; i <= 8; i += 1) {
-    const x = width / 2 + i * width * 0.09;
-    ctx.beginPath();
-    ctx.moveTo(width / 2 + i * width * 0.02, floorY);
-    ctx.lineTo(x * 1.6 - width * 0.3, height);
-    ctx.stroke();
+  ctx.beginPath();
+  for (let x = 10; x < width; x += 27) {
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
   }
-  for (let i = 1; i < 7; i += 1) {
-    const t = i / 7;
-    const y = floorY + Math.pow(t, 1.7) * (height - floorY);
-    ctx.strokeStyle = `rgba(139, 107, 255, ${0.12 - t * 0.06})`;
-    ctx.beginPath();
+  for (let y = 10; y < height; y += 27) {
     ctx.moveTo(0, y);
     ctx.lineTo(width, y);
+  }
+  ctx.stroke();
+  for (const facility of facilities) {
+    const midX = facility.x + facility.column * -30;
+    ctx.beginPath();
+    ctx.moveTo(facility.x, facility.y + 4);
+    ctx.lineTo(facility.x, core.y);
+    ctx.lineTo(midX, core.y);
+    ctx.lineTo(core.x, core.y);
+    ctx.lineWidth = 26;
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#11172a";
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = hexAlpha(facility.color, 0.33);
     ctx.stroke();
   }
-  ctx.restore();
-  return canvas;
-}
-
-function drawBeam(ctx, width, height, floorY, time) {
-  const y = height * 0.085;
-  const sweep = ((time * 0.08) % 1.4) - 0.2;
-  const x = sweep * width;
-  const beam = ctx.createLinearGradient(x - 90, 0, x + 90, 0);
-  beam.addColorStop(0, "rgba(110,200,255,0)");
-  beam.addColorStop(0.5, "rgba(110, 200, 255, 0.08)");
-  beam.addColorStop(1, "rgba(110,200,255,0)");
-  ctx.fillStyle = beam;
-  ctx.fillRect(x - 90, y - 4, 180, floorY - y);
-}
-
-function drawMotes(ctx, width, height, time) {
-  ctx.save();
-  for (let i = 0; i < 22; i += 1) {
-    const seed = i * 97.13;
-    const x = (seed * 13.7 + time * (6 + (i % 4) * 3)) % width;
-    const y = height * 0.18 + ((seed * 7.1 + time * (10 + (i % 3) * 6)) % (height * 0.62));
-    const alpha = 0.08 + (Math.sin(time * 1.4 + i) + 1) * 0.04;
-    ctx.fillStyle = `rgba(160, 190, 255, ${alpha})`;
-    ctx.fillRect(x, y, 1.6, 1.6);
-  }
-  ctx.restore();
-}
-
-export function drawRack(ctx, rack, time) {
-  const { x, base, w, h } = rack;
-  const def = rack.def;
-  const left = x - w / 2;
-  const top = base - h;
-  const pulse = rack.pulse;
-
-  const glow = ctx.createRadialGradient(x, base, 2, x, base, w * 0.9);
-  glow.addColorStop(0, hexAlpha(def.color, 0.24 + pulse * 0.3));
-  glow.addColorStop(1, hexAlpha(def.color, 0));
-  ctx.fillStyle = glow;
-  ctx.beginPath();
-  ctx.ellipse(x, base, w * 0.75, 14, 0, 0, TAU);
-  ctx.fill();
-
-  const body = ctx.createLinearGradient(left, top, left + w, top);
-  body.addColorStop(0, "#1d1b34");
-  body.addColorStop(0.5, "#2a2650");
-  body.addColorStop(1, "#141227");
-  ctx.fillStyle = body;
-  roundRect(ctx, left, top, w, h, Math.min(8, w * 0.1));
-  ctx.fill();
-  ctx.strokeStyle = hexAlpha(def.color, 0.4 + pulse * 0.4);
-  ctx.lineWidth = 1.2;
-  roundRect(ctx, left + 0.5, top + 0.5, w - 1, h - 1, Math.min(8, w * 0.1));
+  ctx.strokeStyle = "#44608b66";
+  ctx.lineWidth = 1.3;
+  roundRect(ctx, 10, 10, width - 20, height - 20, 19);
   ctx.stroke();
+}
 
-  ctx.fillStyle = hexAlpha(def.color, 0.78);
-  roundRect(ctx, left + 6, top - 4, w - 12, 4, 2);
-  ctx.fill();
-
-  const pad = Math.max(5, w * 0.09);
-  const innerW = w - pad * 2;
-  const rows = def.units;
-  const rowH = (h - 18) / rows;
-  for (let i = 0; i < rows; i += 1) {
-    const y = top + 10 + i * rowH;
-    ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
-    ctx.fillRect(left + pad, y, innerW, rowH - 3);
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.045)";
-    ctx.strokeRect(left + pad + 0.5, y + 0.5, innerW - 1, rowH - 4);
-    const leds = Math.max(3, Math.floor(innerW / 12));
-    for (let j = 0; j < leds; j += 1) {
-      const phase = time * (1.4 + rack.phase * 0.2) + i * 1.7 + j * 0.9 + rack.phase;
-      const on = Math.sin(phase) > (j % 3 === 0 ? -0.2 : 0.35);
-      const color = j % 4 === 0 ? "#ff7c95" : def.color;
-      ctx.fillStyle = on ? hexAlpha(color, 0.95) : "rgba(255,255,255,0.07)";
-      const lx = left + pad + 6 + j * ((innerW - 10) / leds);
-      ctx.fillRect(lx, y + rowH * 0.36, 2.6, Math.max(2, rowH * 0.16));
-    }
-  }
-
-  ctx.fillStyle = "rgba(0,0,0,0.45)";
-  for (let i = 0; i < 4; i += 1) {
-    ctx.fillRect(left + pad, base - 7 + i * 1.4, innerW, 0.8);
-  }
-
-  if (rack.tier === "quantum") {
-    const pulseR = 4 + Math.sin(time * 4) * 1.6;
-    const core = ctx.createRadialGradient(x, top + h * 0.52, 1, x, top + h * 0.52, w * 0.36);
-    core.addColorStop(0, "rgba(255, 230, 255, 0.95)");
-    core.addColorStop(0.3, hexAlpha(def.color, 0.7));
-    core.addColorStop(1, hexAlpha(def.color, 0));
-    ctx.fillStyle = core;
-    ctx.beginPath();
-    ctx.arc(x, top + h * 0.52, w * 0.34 + pulseR, 0, TAU);
-    ctx.fill();
-  }
-
-  const label = rack.label || def.label;
-  ctx.font = `700 ${Math.max(9, Math.round(w * 0.115))}px "Pretendard", system-ui, sans-serif`;
-  const textW = ctx.measureText(label).width;
-  const pillW = Math.min(w - 8, textW + 12);
-  const pillX = x - pillW / 2;
-  const pillY = top - 18;
-  ctx.fillStyle = "rgba(6, 6, 16, 0.86)";
-  roundRect(ctx, pillX, pillY, pillW, 13, 6);
-  ctx.fill();
-  ctx.strokeStyle = hexAlpha(def.color, 0.4);
-  ctx.stroke();
-  ctx.fillStyle = def.color;
+function text(ctx, label, x, y, color, size, maxWidth) {
+  ctx.fillStyle = color;
+  ctx.font = `700 ${size}px system-ui, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(label, x, pillY + 7, Math.max(1, pillW - 4));
+  ctx.fillText(label, x, y, maxWidth);
+}
 
-  if (rack.installing > 0) {
-    ctx.save();
-    ctx.globalAlpha = Math.min(1, rack.installing * 1.6);
-    ctx.strokeStyle = hexAlpha(def.color, 0.9);
-    ctx.lineWidth = 2;
-    roundRect(ctx, left - 3, top - 3, w + 6, h + 6, 10);
+export function drawFacility(ctx, facility, tier, time) {
+  const { x, y, w, h, color, id } = facility;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = "#111b2cef";
+  ctx.strokeStyle = hexAlpha(color, 0.55);
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, -w / 2, -h / 2, w, h, 11);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = hexAlpha(color, 0.13 + tier * 0.018);
+  roundRect(ctx, -w / 2 + 6, -h / 2 + 6, w - 12, h - 12, 8);
+  ctx.fill();
+
+  if (id === "development" || id === "storage") {
+    const count = id === "development" ? 3 : 2;
+    for (let index = 0; index < count; index += 1) {
+      const center = (index - (count - 1) / 2) * 34;
+      drawRack(ctx, center, -24, id === "storage" ? 29 : 25, 46, color, tier, time, index);
+    }
+  } else if (id === "web") {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3;
+    roundRect(ctx, -39, -27, 78, 50, 19);
     ctx.stroke();
-    ctx.restore();
+    ctx.fillStyle = "#12293b";
+    roundRect(ctx, -30, -18, 60, 32, 13);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-19, -3);
+    ctx.lineTo(15, -3);
+    ctx.lineTo(8, -10);
+    ctx.moveTo(15, -3);
+    ctx.lineTo(8, 4);
+    ctx.stroke();
+  } else {
+    for (const offset of [-24, 24]) {
+      ctx.beginPath();
+      ctx.arc(offset, -3, 15, 0, TAU);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      for (let blade = 0; blade < 4; blade += 1) {
+        const angle = time * (1.2 + tier * 0.15) + blade * TAU / 4;
+        ctx.beginPath();
+        ctx.moveTo(offset, -3);
+        ctx.lineTo(offset + Math.cos(angle) * 11, -3 + Math.sin(angle) * 11);
+        ctx.lineTo(offset + Math.cos(angle + 0.8) * 9, -3 + Math.sin(angle + 0.8) * 9);
+        ctx.fillStyle = color;
+        ctx.fill();
+      }
+    }
+  }
+  ctx.fillStyle = hexAlpha(color, 0.25);
+  for (let segment = 0; segment <= tier; segment += 1) {
+    ctx.fillRect((segment - tier / 2) * 10 - 3, h / 2 - 5, 6, 2);
+  }
+  text(ctx, facility.name, 0, -h / 2 - 11, color, 17, w + 6);
+  ctx.restore();
+}
+
+function drawRack(ctx, x, y, w, h, color, tier, time, seed) {
+  ctx.fillStyle = "#131b2e";
+  ctx.strokeStyle = hexAlpha(color, 0.72);
+  ctx.lineWidth = 1;
+  roundRect(ctx, x - w / 2, y, w, h, 5);
+  ctx.fill();
+  ctx.stroke();
+  for (let row = 0; row < 3 + Math.floor(tier / 2); row += 1) {
+    const at = y + 6 + row * 7;
+    ctx.fillStyle = "#334767";
+    ctx.fillRect(x - w / 2 + 3, at, w - 6, 4);
+    ctx.fillStyle = Math.sin(time * 2 + row + seed) > -0.45 ? color : "#324159";
+    ctx.fillRect(x + w / 2 - 8, at + 1, 3, 2);
   }
 }
 
-export function drawEmptySlot(ctx, slot, width, height) {
-  if (!slot) return false;
-  const h = height * 0.16;
-  const left = slot.x - slot.w / 2;
+export function drawCore(ctx, room, time, health, pulse) {
+  const { x, y, radius } = room.core;
+  const { color, name } = room.stage;
+  const active = health === "healthy";
+  const signal = health === "unhealthy" ? "#ff947e" : color;
   ctx.save();
-  ctx.setLineDash([5, 5]);
-  ctx.strokeStyle = "rgba(151, 138, 255, 0.24)";
-  ctx.lineWidth = 1.2;
-  roundRect(ctx, left, slot.y - h, slot.w, h, 8);
+  ctx.translate(x, y);
+  const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, radius * 1.9);
+  glow.addColorStop(0, hexAlpha(signal, active ? 0.45 : 0.22));
+  glow.addColorStop(1, hexAlpha(signal, 0));
+  ctx.fillStyle = glow;
+  ctx.fillRect(-radius * 2, -radius * 2, radius * 4, radius * 4);
+  for (let ring = 0; ring < 2 + room.tier; ring += 1) {
+    const ringRadius = radius * (0.56 + ring * 0.13) + pulse * 5;
+    ctx.beginPath();
+    ctx.arc(0, 0, ringRadius, time * (0.4 + ring * 0.16) + ring, time * (0.4 + ring * 0.16) + ring + TAU * 0.82);
+    ctx.strokeStyle = hexAlpha(signal, (active ? 0.72 : 0.38) - ring * 0.035);
+    ctx.lineWidth = ring === 0 ? 3 : 2;
+    ctx.stroke();
+  }
+  const size = radius * (0.34 + room.tier * 0.032);
+  ctx.beginPath();
+  for (let point = 0; point < 6; point += 1) {
+    const angle = point * TAU / 6 - TAU / 4;
+    const px = Math.cos(angle) * size;
+    const py = Math.sin(angle) * size;
+    if (point === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = hexAlpha(signal, active ? 0.8 : 0.27);
+  ctx.fill();
+  ctx.strokeStyle = signal;
+  ctx.lineWidth = 2;
   ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.fillStyle = "rgba(151, 138, 255, 0.35)";
-  ctx.font = '600 10px system-ui, sans-serif';
-  ctx.textAlign = "center";
-  ctx.fillText("빈 슬롯", slot.x, slot.y - h / 2);
-  ctx.fillText("프로젝트 대기", slot.x, slot.y - h / 2 + 13);
+  text(ctx, name, 0, -radius - 20, "#eaeafa", 21, room.width * 0.45);
   ctx.restore();
-  return !(left < 8 || left + slot.w > width - 8);
 }

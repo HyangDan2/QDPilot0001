@@ -9,7 +9,7 @@ import time
 
 from . import discovery, github, r3_config
 from .store import Store
-from .twin import Twin
+from .eternal import World
 
 MIN_INTERVAL = 300
 WORKER_WINDOW = 240
@@ -75,7 +75,7 @@ def main(argv=None):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return 0
-        service = Twin(store, projects, discovery_policy=policy)
+        service = World(store, projects, discovery_policy=policy)
         now = time.time()
         deadline = time.monotonic() + WORKER_WINDOW
         quota = {}

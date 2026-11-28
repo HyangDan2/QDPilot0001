@@ -11,8 +11,6 @@ const agentStatus = {
 
 let registry = null;
 let snapshot = null;
-let selected = null;
-let intent = null;
 let busy = false;
 let fetching = false;
 let requestVersion = 0;
@@ -79,7 +77,7 @@ async function request(path, options = {}) {
 }
 
 function isSnapshot(data) {
-  return data?.version === 1 && Array.isArray(data.projects);
+  return data?.version === 2 && Boolean(data.world) && Boolean(data.infrastructure);
 }
 
 let storage = null;
@@ -87,7 +85,7 @@ try { storage = window.sessionStorage; } catch (error) { /* blocked storage */ }
 const operations = window.HD2OperationCoordinator.createOperationCoordinator({
   fetch: request,
   storage,
-  key: "hd2lab-idle-ops-r3-reboot",
+  key: "hd2lab-idle-ops-r4-reboot",
   isSuccess: isSnapshot,
 });
 
@@ -169,11 +167,13 @@ function updateRepoList() {
   $("agent-empty").textContent = "등록된 에이전트가 없습니다.";
   $("agent-empty").hidden = registry.agents.length > 0;
   const names = new Map(projects.map(({ id, name }) => [String(id), name]));
+  const repositoryNames = new Map(projects.filter((project) => Number.isSafeInteger(project.repositoryId))
+    .map(({ repositoryId, name }) => [repositoryId, name]));
   const observations = new Map();
-  for (const observed of snapshot?.agents ?? []) {
-    const records = observations.get(observed.name) ?? [];
+  for (const observed of snapshot?.telemetry?.agents ?? []) {
+    const records = observations.get(observed.name ?? observed.id) ?? [];
     records.push(observed);
-    observations.set(observed.name, records);
+    observations.set(observed.name ?? observed.id, records);
   }
   $("agent-list").replaceChildren(...registry.agents.map((agent) => {
     const item = node("li");
@@ -184,7 +184,7 @@ function updateRepoList() {
     if (!records.length) copy.append(node("p", "관측 기록 없음"));
     for (const observed of records) {
       const status = observed.stale ? "stale" : observed.status;
-      const project = names.get(String(observed.projectId)) ?? observed.projectId;
+      const project = names.get(String(observed.projectId)) ?? repositoryNames.get(observed.projectId) ?? `저장소 ${observed.projectId}`;
       const progress = status !== "stale" && Number.isFinite(observed.progress) ? ` ${observed.progress}%` : "";
       copy.append(node("p", `${project} · ${agentStatus[status] ?? "상태 확인 중"}${progress} · ${age(observed.observedAt)}`,
         observed.stale ? "is-stale" : ""));
@@ -194,51 +194,95 @@ function updateRepoList() {
   }));
 }
 
-function currentProject(id = selected) {
-  return snapshot?.projects.find((item) => String(item.id) === id);
+function formatNumber(value, unit = "") {
+  return Number.isFinite(value) ? `${formatter.format(value)}${unit}` : "—";
+}
+
+function duration(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return "—";
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor(seconds / 3600) % 24;
+  const minutes = Math.floor(seconds / 60) % 60;
+  return days ? `${days}일 ${hours}시간` :
+    hours ? `${hours}시간 ${minutes}분` : minutes ? `${minutes}분` : `${Math.floor(seconds)}초`;
+}
+
+function describeSource(source, stale) {
+  if (!source || !Number.isFinite(source.observedAt)) return "관측 없음";
+  const state = source.status ?? source.state;
+  const labels = {
+    live: "관측됨", healthy: "정상 가동", unhealthy: "가동 이상", stale: "관측 지연", unknown: "상태 미관측",
+  };
+  return `${labels[stale && state !== "unknown" ? "stale" : state] ?? labels.unknown} · ${age(source.observedAt)}`;
+}
+
+function updateDiagnostics(stale = false) {
+  if (!snapshot) return;
+  const { world, infrastructure, migration, telemetry, sourceDetails } = snapshot;
+  $("world-level").textContent = formatNumber(world.level);
+  $("world-xp").textContent = formatNumber(world.xp, " XP");
+  $("commit-xp").textContent = formatNumber(world.commitXp, " XP");
+  $("uptime-xp").textContent = formatNumber(world.uptimeXp, " XP");
+  $("eligible-today").textContent = formatNumber(world.todayEligibleCommits);
+  $("healthy-time").textContent = duration(world.healthySeconds);
+  $("next-uptime").textContent = duration(world.nextUptimeRewardSeconds);
+
+  const { health = {}, resources = {}, traffic = {} } = infrastructure;
+  const checks = sourceDetails?.health ?? {};
+  const checkStatus = { healthy: "정상", unhealthy: "이상", unknown: "미관측" };
+  const coreChecks = [
+    ["Idle Ops", checks.idleOps], ["관리자 인증", checks.adminAuth], ["웹 게이트", checks.webGate],
+  ].filter(([, value]) => checkStatus[value]).map(([label, value]) => `${label} ${checkStatus[value]}`);
+  $("health-source").textContent = [describeSource(health, stale), ...coreChecks].join(" · ");
+  $("host-uptime").textContent = duration(health.hostUptime);
+  const network = resources.network ?? {};
+  const metrics = [
+    ["CPU", resources.cpu, "%"], ["메모리", resources.ram, "%"], ["디스크", resources.disk, "%"],
+    ["온도", resources.temperature, " °C"], ["수신", network.rxBytesPerSec, " B/s"], ["송신", network.txBytesPerSec, " B/s"],
+  ].filter(([, value]) => Number.isFinite(value)).map(([label, value, unit]) => `${label} ${formatNumber(value, unit)}`);
+  const activity = traffic.state !== "unknown" && Number.isFinite(traffic.requests)
+    ? ` · 최근 ${duration(traffic.windowSeconds)} 요청 ${formatNumber(traffic.requests)}건, 5xx ${formatNumber(traffic.errors5xx)}건` : "";
+  $("resources-source").textContent = [describeSource(resources, stale), ...metrics].join(" · ");
+  $("traffic-source").textContent = describeSource(traffic, stale) + activity;
+  const agents = telemetry?.agents ?? [];
+  const delayed = agents.filter((agent) => agent.stale || agent.status === "stale").length;
+  $("telemetry-status").textContent = telemetry?.source === "configured"
+    ? `에이전트 전송 설정됨 · 관측 ${agents.length}건 · 지연 ${delayed}건`
+    : "에이전트 전송 설정 미확인";
+
+  $("migration-status").textContent = migration?.status === "applied" ? "적용됨" : "상태 미확인";
+  $("migration-at").textContent = Number.isFinite(migration?.at)
+    ? new Date(migration.at * 1000).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) + " KST"
+    : "—";
+  const conflicts = $("migration-conflicts");
+  conflicts.textContent = formatNumber(migration?.conflicts, "건");
+  conflicts.classList.toggle("is-stale", migration?.conflicts > 0);
 }
 
 function updateReboot() {
-  const projects = snapshot?.projects ?? [];
-  if (!currentProject()) selected = projects.length ? String(projects[0].id) : null;
-  const picker = $("reboot-project");
-  const options = projects.length ? projects.map(({ id, name }) => [String(id), name]) : [["", "연결된 프로젝트 없음"]];
-  if (options.length !== picker.options.length || options.some(([id, name], i) => {
-    return picker.options[i].value !== id || picker.options[i].textContent !== name;
-  })) {
-    picker.replaceChildren(...options.map(([id, name]) => {
-      const option = node("option", name);
-      option.value = id;
-      return option;
-    }));
-  }
-  picker.value = selected ?? "";
-  picker.disabled = !projects.length || busy;
-
-  const project = currentProject();
-  const eligible = project?.rebootEligible === true;
+  const world = snapshot?.world;
+  const eligible = world?.rebootEligible === true;
   const progress = $("reboot-progress");
-  const required = project?.rebootRequired ?? 100;
-  const remaining = Math.max(0, required - (project?.runCommits ?? 0));
-  $("reboot-metrics").hidden = !project;
-  if (project) {
-    $("project-level").textContent = formatter.format(project.level);
-    $("project-bonus").textContent = `×${formatter.format(project.bonusBps / 10000)}`;
-    $("project-reboots").textContent = formatter.format(project.reboots);
-    progress.setAttribute("aria-label", "Reboot에 필요한 새 커밋");
+  const required = world?.rebootRequired;
+  $("reboot-metrics").hidden = !world;
+  if (world) {
+    $("world-bonus").textContent = `×${formatter.format(world.bonusBps / 10000)}`;
+    $("world-reboots").textContent = formatNumber(world.reboots);
     progress.max = required;
-    progress.value = project.runCommits;
+    progress.value = world.runCommits;
   }
-  progress.hidden = !project;
+  progress.hidden = !world;
   const status = $("reboot-eligibility");
   status.dataset.ready = String(eligible);
-  status.textContent = eligible ? "Reboot 가능" : project
-    ? `현재 주기 ${formatter.format(project.runCommits)} / ${required} 커밋 · ${remaining}개 남음`
-    : "연결된 프로젝트가 없습니다.";
-  $("resume-op").hidden = !operations.hasPending();
+  const remaining = Math.max(0, required - world?.runCommits);
+  status.textContent = eligible ? "Reboot 가능" : world
+    ? `현재 주기 ${formatNumber(world.runCommits)} / ${required} 커밋 · ${remaining}개 남음`
+    : "월드 상태를 확인하고 있습니다.";
+  const pending = operations.hasPending();
+  $("resume-op").hidden = !pending;
   $("resume-op").disabled = busy;
-  $("reboot-open").disabled = !eligible || operations.hasPending() || busy;
-  $("reboot-confirm").disabled = busy || !currentProject(intent)?.rebootEligible;
+  $("reboot-open").disabled = !eligible || pending || busy;
+  $("reboot-confirm").disabled = !eligible || pending || busy;
   $("reboot-cancel").disabled = busy;
 }
 
@@ -270,6 +314,7 @@ async function load({ force = false } = {}) {
     $("console").hidden = false;
     $("error-banner").hidden = true;
     updateRepoList();
+    updateDiagnostics();
     updateReboot();
     setSync("연결됨", "live");
   } catch (error) {
@@ -277,6 +322,7 @@ async function load({ force = false } = {}) {
     $("error-text").textContent = snapshot ? "연결이 지연되어 마지막 상태를 표시합니다." :
       (error.message.includes("Idle Ops 관리자") ? error.message : "관제 운영 정보를 불러오지 못했습니다.");
     $("error-banner").hidden = false;
+    updateDiagnostics(true);
     setSync(snapshot ? "연결 지연" : "연결 실패", "stale");
   } finally {
     if (version === requestVersion) {
@@ -288,24 +334,24 @@ async function load({ force = false } = {}) {
 
 async function reboot(recover = false) {
   if (busy) return;
-  const project = currentProject(intent);
-  if (!recover && (!project?.rebootEligible || operations.hasPending())) return;
+  if (!recover && (!snapshot?.world.rebootEligible || operations.hasPending())) return;
   busy = true;
   updateReboot();
   try {
     const result = recover ? await operations.recover() : await operations.submit({
       path: `${api}/actions`,
-      signature: `reboot:${project.id}`,
-      fields: { action: { type: "reboot", projectId: project.id } },
+      signature: "world-reboot",
+      fields: { action: { type: "reboot" } },
     });
     if (result.status === "ok") {
       snapshot = result.data;
+      updateDiagnostics();
       report("Reboot를 반영했습니다.", true);
       if (rebootDialog.open) rebootDialog.close();
     } else if (result.status === "auth") {
       authRequired();
     } else if (result.status === "rejected") {
-      report("Reboot 요청이 거부되었습니다. 프로젝트 자격과 로그인 권한을 확인해 주세요.");
+      report("Reboot 요청이 거부되었습니다. 월드의 커밋 기준과 로그인 권한을 확인해 주세요.");
       if (rebootDialog.open) rebootDialog.close();
     } else if (result.status === "retry") {
       report("Reboot 응답을 확인하지 못했습니다. 이전 요청 확인에서 같은 요청을 이어서 확인할 수 있습니다.");
@@ -400,17 +446,8 @@ window.addEventListener("storage", (event) => {
   if (event.key === "hd2lab-theme" && ["dark", "light"].includes(event.newValue)) setTheme(event.newValue);
 });
 $("setup-open").addEventListener("click", () => $("setup-dialog").showModal());
-$("reboot-project").addEventListener("change", (event) => {
-  selected = event.target.value;
-  updateReboot();
-});
 $("reboot-open").addEventListener("click", () => {
-  const project = currentProject();
-  if (!project?.rebootEligible) return;
-  intent = selected;
-  $("reboot-confirm-copy").textContent = `${project.name}의 이번 주기 커밋 수를 초기화합니다. 랙, 기존 XP, 해결되지 않은 버그는 유지됩니다.`;
-  updateReboot();
-  rebootDialog.showModal();
+  if (snapshot?.world.rebootEligible) rebootDialog.showModal();
 });
 rebootDialog.addEventListener("cancel", (event) => { if (busy) event.preventDefault(); });
 $("reboot-cancel").addEventListener("click", () => rebootDialog.close());

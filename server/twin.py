@@ -212,9 +212,11 @@ def signal(con, repo, item, now, animate):
     is_bug = kind in BUG_KINDS and status == "open"
     if is_bug and not was_bug:
         emit(con, repo, now, "bug_opened", opaque("bug", repo, key))
+        return "incident_opened", key, "ci" if kind == "ci" else "issue"
     elif was_bug and not is_bug:
         event = "bug_resolved" if kind in BUG_KINDS and status == "resolved" else "bug_dismissed"
         emit(con, repo, now, event, opaque("bug", repo, key))
+        return event.replace("bug_", "incident_", 1), key, "ci" if old["kind"] == "ci" else "issue"
     elif kind == "pull" or (kind == "release" and old is None):
         emit(con, repo, now, kind)
 

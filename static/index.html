@@ -41,7 +41,7 @@
     <header class="intro">
       <div>
         <h1>개발 관제 운영</h1>
-        <p>GitHub 저장소와 에이전트 연동을 확인하고 프로젝트별 Reboot를 실행합니다.</p>
+        <p>월드 보상과 관측 상태를 확인하고 저장소·에이전트 연동을 운영합니다.</p>
       </div>
       <p id="sync-state" class="sync" role="status">연결 중</p>
     </header>
@@ -55,7 +55,72 @@
     <p id="notice" class="banner" role="status" hidden></p>
 
     <div id="console" class="workspace">
-      <section class="panel" aria-labelledby="repo-title">
+      <section class="panel" aria-labelledby="world-title">
+        <header class="panel-head">
+          <div>
+            <h2 id="world-title">월드 보상</h2>
+            <p>공개 게임 범위에서 획득한 누적 XP입니다.</p>
+          </div>
+        </header>
+        <dl class="metrics collection-metrics" id="award-metrics">
+          <div><dt>코어 레벨</dt><dd id="world-level">—</dd></div>
+          <div><dt>월드 XP</dt><dd id="world-xp">—</dd></div>
+          <div><dt>커밋 XP</dt><dd id="commit-xp">—</dd></div>
+          <div><dt>정상 가동 XP</dt><dd id="uptime-xp">—</dd></div>
+          <div><dt>오늘 자격 커밋 (KST)</dt><dd id="eligible-today">—</dd></div>
+          <div><dt>검증된 정상 가동</dt><dd id="healthy-time">—</dd></div>
+        </dl>
+      </section>
+
+      <section class="panel" aria-labelledby="reboot-title">
+        <header class="panel-head">
+          <div>
+            <h2 id="reboot-title">월드 Reboot</h2>
+            <p>새 자격 커밋이 기준에 도달하면 이후 커밋에 적용되는 XP 배율을 높일 수 있습니다.</p>
+          </div>
+        </header>
+        <div class="reboot-body">
+          <dl id="reboot-metrics" class="metrics" hidden>
+            <div><dt>커밋 XP 배율</dt><dd id="world-bonus"></dd></div>
+            <div><dt>Reboot 횟수</dt><dd id="world-reboots"></dd></div>
+          </dl>
+          <p id="reboot-eligibility">월드 상태를 확인하고 있습니다.</p>
+          <progress id="reboot-progress" aria-label="Reboot에 필요한 새 커밋" hidden></progress>
+          <div class="reboot-actions">
+            <button id="reboot-open" class="button primary" type="button" disabled>Reboot</button>
+            <button id="resume-op" class="button" type="button" hidden>이전 요청 확인</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="source-title">
+        <header class="panel-head">
+          <div>
+            <h2 id="source-title">관측 소스</h2>
+            <p id="telemetry-status">에이전트 전송 상태 확인 중</p>
+          </div>
+        </header>
+        <dl id="sources" class="source-list">
+          <div><dt>코어 서비스</dt><dd id="health-source">—</dd></div>
+          <div><dt>현재 호스트 가동</dt><dd id="host-uptime">—</dd></div>
+          <div><dt>서버 자원</dt><dd id="resources-source">—</dd></div>
+          <div><dt>웹 활동</dt><dd id="traffic-source">—</dd></div>
+          <div><dt>다음 정상 가동 보상</dt><dd id="next-uptime">—</dd></div>
+        </dl>
+      </section>
+
+      <section class="panel" aria-labelledby="migration-title">
+        <header class="panel-head">
+          <h2 id="migration-title">마이그레이션 기록</h2>
+        </header>
+        <dl class="source-list">
+          <div><dt>적용 상태</dt><dd id="migration-status">—</dd></div>
+          <div><dt>적용 시각</dt><dd id="migration-at">—</dd></div>
+          <div><dt>검토할 충돌</dt><dd id="migration-conflicts">—</dd></div>
+        </dl>
+      </section>
+
+      <section class="panel setup" aria-labelledby="repo-title">
         <header class="panel-head">
           <div>
             <h2 id="repo-title">GitHub 저장소</h2>
@@ -72,30 +137,6 @@
         <p id="collection-exclusions" class="panel-empty" hidden></p>
         <p id="repo-empty" class="panel-empty">저장소 연결 상태를 확인하고 있습니다.</p>
         <ul id="repo-list" class="resource-list"></ul>
-      </section>
-
-      <section class="panel" aria-labelledby="reboot-title">
-        <header class="panel-head">
-          <div>
-            <h2 id="reboot-title">프로젝트 Reboot</h2>
-            <p>새 커밋이 기준에 도달하면 이후 커밋의 XP 배율을 높일 수 있습니다.</p>
-          </div>
-        </header>
-        <div class="reboot-body">
-          <label for="reboot-project">프로젝트</label>
-          <select id="reboot-project" disabled><option value="">연결된 프로젝트 없음</option></select>
-          <dl id="reboot-metrics" class="metrics" hidden>
-            <div><dt>레벨</dt><dd id="project-level"></dd></div>
-            <div><dt>현재 XP 배율</dt><dd id="project-bonus"></dd></div>
-            <div><dt>Reboot 횟수</dt><dd id="project-reboots"></dd></div>
-          </dl>
-          <p id="reboot-eligibility">프로젝트 상태를 확인하고 있습니다.</p>
-          <progress id="reboot-progress" hidden></progress>
-          <div class="reboot-actions">
-            <button id="reboot-open" class="button primary" type="button" disabled>Reboot</button>
-            <button id="resume-op" class="button" type="button" hidden>이전 요청 확인</button>
-          </div>
-        </div>
       </section>
 
       <section class="panel setup" aria-labelledby="agent-title">
@@ -116,7 +157,7 @@
 
   <dialog id="reboot-dialog" aria-labelledby="reboot-confirm-title">
     <h2 id="reboot-confirm-title">Reboot를 실행할까요?</h2>
-    <p id="reboot-confirm-copy"></p>
+    <p>이번 주기의 자격 커밋 수만 초기화합니다. 누적 XP, 검증된 가동 시간, 해결되지 않은 장애는 유지됩니다.</p>
     <div class="dialog-actions">
       <button id="reboot-cancel" class="button" type="button">취소</button>
       <button id="reboot-confirm" class="button primary" type="button">실행</button>

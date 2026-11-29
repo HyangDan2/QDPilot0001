@@ -1,0 +1,23 @@
+[Unit]
+Description=Idle Ops bounded service operation (%I)
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -E -s /opt/hd2lab-idle-ops/control/service_control_helper.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=true
+StateDirectory=hd2lab-idle-ops-control
+StateDirectoryMode=0700
+RuntimeMaxSec=32
+MemoryMax=64M
+TasksMax=8
+UMask=0077

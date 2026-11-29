@@ -35,7 +35,7 @@ let connectionLost = false;
 
 function node(tag, text) {
   const element = document.createElement(tag);
-  element.textContent = text;
+  if (text !== undefined) element.textContent = text;
   return element;
 }
 
@@ -198,12 +198,29 @@ function renderFeed(events, gap) {
   $("feed-gap").hidden = !gap;
 }
 
+function renderServiceStatus(summary, disconnected = false) {
+  const counts = (entry) => summary.freshness !== "live" || disconnected
+    ? `확인 불가 ${reading(entry.total)}`
+    : `정상 ${reading(entry.active)} · 비가동 ${reading(entry.inactive)} · 장애 ${reading(entry.failed)} · 확인 불가 ${reading(entry.unknown)}`;
+  $("public-service-count").textContent = summary?.total
+    ? `전체 ${reading(summary.total)} · ${counts(summary)}` : "관측 없음";
+  $("public-service-time").textContent = Number.isFinite(summary?.observedAt)
+    ? `마지막 갱신 ${new Date(summary.observedAt * 1000).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul" })} KST${disconnected || summary.freshness !== "live" ? " · 관측 지연" : ""}`
+    : "";
+  $("public-service-groups").replaceChildren(...(summary?.groups ?? []).map((group) => {
+    const cell = node("div");
+    cell.append(node("dt", group.name), node("dd", counts(group)));
+    return cell;
+  }));
+}
+
 function render(result, fresh, animate, gap) {
   renderWorld(result.world);
   $("last-sync").textContent = Number.isFinite(result.serverTime)
     ? new Date(result.serverTime * 1000).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul" }) + " KST" : "—";
   $("sync-development").textContent = "집계 연결됨";
   renderSources(result.infrastructure, false);
+  renderServiceStatus(result.serviceStatus);
   const incidents = result.incidentCount ?? result.incidents.filter((item) => item.active).length;
   $("incident-count").textContent = `실제 미해결 장애 ${reading(incidents)}건`;
   renderFeed(result.events, gap);
@@ -246,6 +263,7 @@ async function load() {
   } catch (error) {
     if (snapshot) {
       renderSources(snapshot.infrastructure, true);
+      renderServiceStatus(snapshot.serviceStatus, true);
       if (!connectionLost) {
         const { infrastructure } = snapshot;
         scene?.setSnapshot({

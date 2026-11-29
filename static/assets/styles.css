@@ -271,3 +271,9 @@ dialog ol { padding-left: 22px; }
 @media (max-width: 360px) {
   #award-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+#services { scroll-margin-top: calc(var(--hq-shell-h, 0px) + 60px); }
+#services select { color: var(--text); border: 1px solid var(--border); padding: 5px; background: var(--panel); }
+.service-history { padding: 0 20px 16px; }
+.service-history summary { cursor: pointer; }
+.service-logs { max-height: 45vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }

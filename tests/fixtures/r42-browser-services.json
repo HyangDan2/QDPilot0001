@@ -1,0 +1,113 @@
+[
+  {
+    "unit": "lab-metrics.timer",
+    "task": "lab-metrics.service",
+    "name": "저장소 메트릭",
+    "group": "백업·저장",
+    "actions": [
+      "start",
+      "restart",
+      "run-now"
+    ],
+    "recover": true,
+    "logs": true
+  },
+  {
+    "unit": "lab-healthpane.service",
+    "name": "백업 현황",
+    "group": "백업·저장",
+    "actions": [
+      "start",
+      "restart"
+    ],
+    "recover": true,
+    "logs": true
+  },
+  {
+    "unit": "lab-fixture-01.timer",
+    "task": "lab-fixture-01.service",
+    "name": "예시 유닛 01",
+    "group": "동기화"
+  },
+  {
+    "unit": "lab-fixture-02.timer",
+    "task": "lab-fixture-02.service",
+    "name": "예시 유닛 02",
+    "group": "웹·인증"
+  },
+  {
+    "unit": "lab-fixture-03.timer",
+    "task": "lab-fixture-03.service",
+    "name": "예시 유닛 03",
+    "group": "동기화"
+  },
+  {
+    "unit": "lab-fixture-04.timer",
+    "task": "lab-fixture-04.service",
+    "name": "예시 유닛 04",
+    "group": "동기화"
+  },
+  {
+    "unit": "lab-fixture-05.timer",
+    "task": "lab-fixture-05.service",
+    "name": "예시 유닛 05",
+    "group": "동기화"
+  },
+  {
+    "unit": "lab-fixture-06.timer",
+    "task": "lab-fixture-06.service",
+    "name": "예시 유닛 06",
+    "group": "백업·저장"
+  },
+  {
+    "unit": "lab-fixture-07.timer",
+    "task": "lab-fixture-07.service",
+    "name": "예시 유닛 07",
+    "group": "동기화"
+  },
+  {
+    "unit": "lab-fixture-08.timer",
+    "task": "lab-fixture-08.service",
+    "name": "예시 유닛 08",
+    "group": "백업·저장"
+  },
+  {
+    "unit": "lab-fixture-09.timer",
+    "task": "lab-fixture-09.service",
+    "name": "예시 유닛 09",
+    "group": "백업·저장"
+  },
+  {
+    "unit": "lab-fixture-11.timer",
+    "task": "lab-fixture-11.service",
+    "name": "예시 유닛 11",
+    "group": "동기화"
+  },
+  {
+    "unit": "lab-fixture-12.timer",
+    "task": "lab-fixture-12.service",
+    "name": "예시 유닛 12",
+    "group": "백업·저장"
+  },
+  {
+    "unit": "lab-fixture-13.timer",
+    "task": "lab-fixture-13.service",
+    "name": "예시 유닛 13",
+    "group": "코어"
+  },
+  {
+    "unit": "lab-fixture-15.service",
+    "name": "예시 유닛 15",
+    "group": "웹·인증"
+  },
+  {
+    "unit": "lab-fixture-16.service",
+    "name": "예시 유닛 16",
+    "group": "코어"
+  },
+  {
+    "unit": "lab-fixture-17.service",
+    "name": "예시 유닛 17",
+    "group": "웹·인증"
+  }
+]

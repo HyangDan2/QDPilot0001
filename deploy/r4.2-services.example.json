@@ -1,0 +1,21 @@
+[
+  {
+    "unit": "example-metrics.timer",
+    "task": "example-metrics.service",
+    "name": "Example metrics",
+    "group": "Storage",
+    "actions": [
+      "start",
+      "restart",
+      "run-now"
+    ],
+    "recover": true,
+    "logs": true
+  },
+  {
+    "unit": "example-core.service",
+    "name": "Example core",
+    "group": "Core",
+    "hold": true
+  }
+]

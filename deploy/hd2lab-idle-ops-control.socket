@@ -1,0 +1,15 @@
+[Unit]
+Description=Idle Ops local service control socket
+
+[Socket]
+ListenStream=/run/hd2lab-idle-ops-control.sock
+Accept=yes
+SocketUser=hd2lab-idle-ops
+SocketMode=0600
+MaxConnections=4
+TriggerLimitBurst=25
+TriggerLimitIntervalSec=10s
+RemoveOnStop=true
+
+[Install]
+WantedBy=sockets.target

@@ -12,7 +12,7 @@ def read_config():
         with open(path, encoding="utf-8") as stream:
             config = json.load(stream)
         if not isinstance(config, dict) or set(config) - {"repositories", "telemetry_tokens", "webhook_secret", "discovery",
-                "infrastructure", "public_metrics"}:
+                "infrastructure", "public_metrics", "service_policy"}:
             raise ValueError("invalid Idle Ops configuration")
     return config
 

@@ -304,6 +304,7 @@ class Sampler:
         self.health = _blank_health()
         self.traffic = unknown_traffic()
         self.previous = None
+        self.sample_services = None
         self.traffic_source = (
             TrafficSampler(config.traffic_log_path, config.traffic_state_path)
             if config.traffic_log_path else None
@@ -323,6 +324,8 @@ class Sampler:
     def _loop(self):
         schedule = [[0, RESOURCE_INTERVAL, self.sample_resources],
                     [0, HEALTH_INTERVAL, self.sample_health]]
+        if self.sample_services:
+            schedule.append([0, HEALTH_INTERVAL, self.sample_services])
         if self.traffic_source:
             schedule.append([0, TRAFFIC_INTERVAL, self.sample_traffic])
         while not self.exit.is_set():

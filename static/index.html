@@ -32,6 +32,7 @@
       <a class="brand" href="./"><span class="mark" aria-hidden="true"></span> Idle Ops</a>
       <div class="top-actions">
         <a href="/idle-ops/">공개 관전</a>
+        <a href="#services" id="services-menu">Services</a>
         <button id="theme-toggle" class="button icon" type="button" aria-label="다크 테마" aria-pressed="false">◐</button>
       </div>
     </div>
@@ -150,7 +151,30 @@
         <p id="agent-empty" class="panel-empty">에이전트 연결 상태를 확인하고 있습니다.</p>
         <ul id="agent-list" class="resource-list agent-list"></ul>
       </section>
+
+      <section class="panel setup" id="services" aria-labelledby="services-title">
+        <header class="panel-head">
+          <div><h2 id="services-title">Services</h2><p id="services-state" role="status">상태를 불러오는 중입니다.</p></div>
+          <div class="reboot-actions">
+            <label>상태 <select id="services-filter"><option value="">전체</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="failed">Failed</option><option value="unknown">Unknown</option></select></label>
+            <button class="button" type="button" id="services-refresh">수동 갱신</button>
+            <button class="button" type="button" id="services-recover" disabled>Recover Inactive</button>
+          </div>
+        </header>
+        <ul id="services-list" class="resource-list"></ul>
+        <details class="service-history"><summary>최근 제어 이력</summary><ul id="services-history" class="resource-list"></ul></details>
+      </section>
     </div>
+
+    <dialog id="services-dialog" aria-labelledby="services-dialog-title">
+      <h2 id="services-dialog-title"></h2>
+      <p id="services-intent"></p>
+      <pre id="services-logs" class="service-logs" hidden></pre>
+      <form method="dialog" class="dialog-actions">
+        <button class="button">닫기</button>
+        <button class="button primary" id="services-confirm" type="button">실행</button>
+      </form>
+    </dialog>
 
     <noscript><p class="banner">관리자 콘솔은 JavaScript가 필요합니다.</p></noscript>
   </main>

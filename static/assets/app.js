@@ -1,3 +1,5 @@
+import { bindServices } from "./services.js";
+
 const $ = (id) => document.getElementById(id);
 const api = "./api/v1";
 const root = document.documentElement;
@@ -462,3 +464,5 @@ setTheme(root.dataset.theme);
 bindShell();
 if (operations.hasPending()) reboot(true);
 else load();
+
+bindServices({ request, path: `${api}/services`, storage, authRequired });

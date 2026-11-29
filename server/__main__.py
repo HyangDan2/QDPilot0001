@@ -15,6 +15,8 @@ from .infrastructure import Sampler, load_sources
 from .r4_api import make_world_handler
 from .r3_config import load_deployment, read_config
 from .store import Store
+from .services import Services
+from .service_systemd import load_policy
 
 
 class ThreadingUnixHTTPServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
@@ -61,8 +63,11 @@ def main(argv=None):
     world.public_metrics = frozenset(public_metrics)
     sampler = Sampler(sources, store.readiness, world.ingest_health)
     world.sources = sampler
+    policy_path = config.get('service_policy')
+    services = Services(world, load_policy(policy_path) if policy_path else {})
+    sampler.sample_services = services.refresh if policy_path else None
     handler = make_world_handler(
-        world, webhook_secret,
+        world, webhook_secret, services=services,
         dev_user=args.dev_user,
         dev_role=args.dev_role or ("admiral" if args.dev_user else None),
         dev_account_role=args.dev_account_role,

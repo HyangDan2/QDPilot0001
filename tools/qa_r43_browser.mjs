@@ -233,6 +233,50 @@ try {
   report.checks.render = perf;
   await desktop.close();
 
+  // Foreground occlusion: the hero can walk behind equipment, is hidden by
+  // it and shows through translucently (x-ray).
+  const occlusion = await open(browser, { width: 1440, height: 900 }, { query: "?demo=1" });
+  const behindChecks = await occlusion.evaluate(() => {
+    const scene = window.qaScene;
+    const { room } = scene;
+    const targets = { storage: [0.7873, 0.6998], development: [0.205, 0.19], cooling: [0.24, 0.64], web: [0.86, 0.21] };
+    scene.stop();
+    scene.combat.enemies = [];
+    const out = {};
+    for (const [name, [nx, ny]] of Object.entries(targets)) {
+      const point = { x: nx * room.width, y: ny * room.height };
+      const hero = scene.hero.hero;
+      Object.assign(hero, room.home);
+      scene.hero.route = [];
+      scene.hero.beginTravel({ kind: "patrol", point });
+      let reached = false;
+      let collided = false;
+      for (let step = 0; step < 60 * 12 && !reached; step += 1) {
+        scene.hero.update(1 / 60);
+        scene.time += 1 / 60;
+        if (room.obstacles.some((r) => hero.x > r.left + 1 && hero.x < r.right - 1 && hero.y > r.top + 1 && hero.y < r.bottom - 1)) collided = true;
+        reached = Math.hypot(hero.x - point.x, hero.y - point.y) < 6;
+      }
+      Object.assign(hero, point);
+      scene.render();
+      out[name] = { reached, collided, occluded: scene.stats.occluded };
+    }
+    return out;
+  });
+  report.checks.occlusion = behindChecks;
+  for (const [name, check] of Object.entries(behindChecks)) {
+    assert.ok(check.reached && !check.collided && check.occluded > 0, `occlusion ${name}: ${JSON.stringify(check)}`);
+  }
+  for (const [name, [nx, ny]] of [["behind-storage", [0.7873, 0.6998]], ["behind-development", [0.205, 0.19]]]) {
+    await occlusion.evaluate(([nx, ny]) => {
+      const scene = window.qaScene;
+      Object.assign(scene.hero.hero, { x: nx * scene.room.width, y: ny * scene.room.height, dir: 1, hop: 0 });
+      scene.render();
+    }, [nx, ny]);
+    await occlusion.screenshot({ path: join(output, `occlusion-${name}.jpg`), quality: 84 });
+  }
+  await occlusion.close();
+
   // Mobile bottom sheet stays intact.
   const sheet = await open(browser, { width: 390, height: 844 });
   await sheet.click('.facility[data-room="storage"]');

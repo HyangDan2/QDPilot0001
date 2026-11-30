@@ -57,6 +57,27 @@ folder under `assets/worlds/` with the same three files.
 - **Foreground**: supported but `null`. The art is a single flat layer, and
   collision keeps actors in front of the equipment.
 
+## Foreground occlusion (R4.3.1)
+
+The painted equipment now hides actors that walk behind it, and the hidden
+part shows through at 42% opacity ("x-ray").
+
+- **No new art.** Each piece of equipment has a silhouette polygon in
+  `map.json` (`occluders`, 19 in all: 5 development, 2 web gate, 4 power &
+  cooling, 7 storage, 1 core). Each has a `baseline` ground line.
+- **Collision is the ground footprint.** The rect where each piece meets the
+  floor replaces the old whole-facility block. The hero and monsters can now
+  walk around inside the pads and behind tall equipment.
+- **One depth order.** Actors (sorted by their feet) and occluders (sorted by
+  their baseline) are drawn together. When an actor stands behind an occluder
+  and overlaps its bounds, the engine does three things inside the silhouette:
+  re-paints that part of the cached background, redraws the environment
+  overlays (and the core rings for the core), and draws the actor again at the
+  x-ray opacity. Occluders with nobody behind them are skipped.
+- **Debug view.** `?debug=map` draws the silhouettes in orange and the depth
+  baselines as dashed lines.
+- **Cost.** Average render is 0.29 ms at 1440 px, versus 0.27 ms before.
+
 ## Mobile summary panel
 
 On portrait screens (width ÷ height < 1.15) the world is pinned to the top of
@@ -123,7 +144,7 @@ art.
 ## Lean QA (changed scope only)
 
 Command: `PLAYWRIGHT_MODULE=… node tools/qa_r43_browser.mjs`. It uses its own
-disposable demo DB. Evidence is in `docs/screenshots/r4.3/` and `qa-r43.json`.
+disposable demo DB. Evidence is in `docs/screenshots/r4.3/` (R4.3) and `docs/screenshots/r4.3.1/` (with occlusion), each with `qa-r43.json`.
 
 | Check | Result |
 |---|---|
@@ -138,6 +159,7 @@ disposable demo DB. Evidence is in `docs/screenshots/r4.3/` and `qa-r43.json`.
 | Background blocked | Falls back to the R4.2 room with 4 facilities (`fallback-1440.jpg`) |
 | Reduced motion | Loop stopped, still frame (`mobile-390-reduced.jpg`) |
 | Debug overlay | Visible only with `?debug=map`, off by default |
+| Foreground occlusion | The hero walks to a spot behind storage, development, power & cooling, and the web gate: reached each, 0 collisions, occluder active. Screenshots `occlusion-behind-*.jpg` |
 | Render cost | 0.27 ms average render, 25.8 ms worst single frame (theme bitmap first paint), 955 frames |
 | OG | 13 required tags present in raw HTML, `image/jpeg`, 1200×630, 257 KB |
 | Unit tests | `node --test tests/js/*.mjs` (30 pass), `python3 -m unittest discover -s tests` OK |
@@ -161,9 +183,9 @@ Open items:
 1. **Mobile portrait scale.** The space left below the world is now the
    summary panel. The world itself is still 372×279 on a 390 px phone, so the
    hero and labels stay small. A portrait variant of the art remains optional.
-2. **Cut-out foreground.** Letting the hero walk behind equipment would need
-   alpha-separated facility layers from the artist. The schema already
-   supports `foreground`.
+2. **Silhouette edges.** The occluders are hand-traced polygons. Artist
+   alpha cut-outs per facility would give cleaner edges and could replace the
+   polygons in the same schema.
 3. **OG logo overlay.** Please confirm the official-logo replacement looks
    right on the card (`static/public/assets/og/`). After deploying, refresh
    the link-preview caches (Kakao, Slack, X) once.

@@ -9,7 +9,7 @@ export function mapDebugEnabled(search = globalThis.location?.search || "") {
 
 const COLORS = {
   walkable: "#4dff9a", collision: "#ff5a6e", waypoint: "#ffe066", node: "#ffe06688",
-  spawn: "#ff9f43", hitbox: "#43d8ff", repair: "#ff6bf1", anchor: "#ffffff", effect: "#ff9ff3", z: "#7f8cff",
+  spawn: "#ff9f43", hitbox: "#43d8ff", repair: "#ff6bf1", anchor: "#ffffff", effect: "#ff9ff3", z: "#7f8cff", occluder: "#ffb547",
 };
 
 function rect(ctx, r, color, fill) {
@@ -58,11 +58,20 @@ export function drawDebug(ctx, room, hero, enemies) {
   ctx.setLineDash([5, 4]);
   for (const zone of room.facilities) rect(ctx, zone.hitbox, COLORS.hitbox, "#43d8ff0d");
   rect(ctx, room.core.hitbox, COLORS.hitbox, "#43d8ff0d");
-  ctx.strokeStyle = COLORS.z;
-  for (const zone of room.facilities) {
+  for (const occluder of room.occluders || []) {
+    ctx.setLineDash([]);
+    ctx.strokeStyle = COLORS.occluder;
+    ctx.fillStyle = "#ffb54714";
     ctx.beginPath();
-    ctx.moveTo(zone.hitbox.left, zone.z);
-    ctx.lineTo(zone.hitbox.right, zone.z);
+    occluder.points.forEach(({ x, y }, index) => (index ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = COLORS.z;
+    ctx.beginPath();
+    ctx.moveTo(occluder.bbox.left, occluder.baseline);
+    ctx.lineTo(occluder.bbox.right, occluder.baseline);
     ctx.stroke();
   }
   ctx.setLineDash([]);
@@ -95,7 +104,7 @@ export function drawDebugLegend(ctx) {
   const rows = [
     ["walkable", "이동 가능 영역"], ["collision", "충돌 영역"], ["waypoint", "Waypoint"],
     ["spawn", "Spawn"], ["hitbox", "Facility Hitbox"], ["repair", "Repair Point"],
-    ["anchor", "캐릭터 Anchor"], ["effect", "Effect Point"], ["z", "Z-Order 기준선"],
+    ["anchor", "캐릭터 Anchor"], ["effect", "Effect Point"], ["occluder", "전경 실루엣"], ["z", "깊이 기준선"],
   ];
   ctx.save();
   ctx.font = "600 11px system-ui, sans-serif";

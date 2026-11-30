@@ -10,6 +10,7 @@ import { ThemePainter, loadTheme, layoutTheme } from "./theme.js";
 import { drawEnvironment, drawThemedCore, drawLabels } from "./environment.js";
 import { mapDebugEnabled, drawDebug, drawDebugLegend } from "./debug.js";
 
+const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 const HEALTH_STATES = new Set(["healthy", "unhealthy", "unknown", "stale"]);
 const CELEBRATIONS = new Set(["install", "levelup", "uptime_xp", "reboot"]);
 const MAX_CONFIRMATION_SECONDS = 45;
@@ -404,14 +405,32 @@ export class WorldScene {
     this.themePainter.draw(ctx, room, Math.min(LIMITS.dpr, this.dpr * room.scale));
     drawEnvironment(ctx, room, env, time, this.motion);
     drawThemedCore(ctx, room, time, this.health, this.corePulse);
-    // Painted facilities sit behind everything that walks: collision keeps
-    // actors in front of them, so actors only sort among themselves.
+    // Actors and painted equipment share one depth order by ground line.
+    // An occluder re-paints its equipment over actors standing behind it and
+    // then shows the hidden part of those actors translucently (x-ray).
+    const hero = this.hero.hero;
+    const heroHeight = this.heroHeight;
     const actors = [
-      ...this.combat.enemies.map((enemy) => ({ y: enemy.y, draw: () => this.drawEnemy(ctx, enemy) })),
-      { y: this.hero.hero.y, draw: () => this.drawHero(ctx) },
+      ...this.combat.enemies.map((enemy) => {
+        const size = (room.enemySize ?? 40) * ENEMY_STYLE[enemy.kind].scale;
+        return { y: enemy.y, box: { left: enemy.x - size, right: enemy.x + size, top: enemy.y - size * 1.4, bottom: enemy.y + 4 },
+          draw: () => this.drawEnemy(ctx, enemy) };
+      }),
+      { y: hero.y, box: { left: hero.x - heroHeight * 0.45, right: hero.x + heroHeight * 0.45, top: hero.y - heroHeight, bottom: hero.y + 6 },
+        draw: () => this.drawHero(ctx) },
     ];
-    actors.sort((a, b) => a.y - b.y);
-    for (const item of actors) item.draw();
+    const layers = [...actors, ...(room.occluders || []).map((occluder) => ({ y: occluder.baseline, occluder }))];
+    layers.sort((a, b) => a.y - b.y);
+    this.stats.occluded = 0;
+    for (const layer of layers) {
+      if (!layer.occluder) {
+        layer.draw();
+        continue;
+      }
+      const { occluder } = layer;
+      const behind = actors.filter((actor) => actor.y < occluder.baseline && overlaps(actor.box, occluder.bbox));
+      if (behind.length) this.drawOccluder(ctx, room, occluder, behind, env, time);
+    }
     if (room.theme.foreground) ctx.drawImage(room.theme.foreground, 0, 0, room.width, room.height);
     this.effects.drawSlashes(ctx);
     this.effects.drawParticles(ctx);
@@ -422,6 +441,21 @@ export class WorldScene {
     ctx.restore();
     if (this.debugMap) drawDebugLegend(ctx);
     if (this.showFps) this.drawFps(ctx);
+  }
+
+  drawOccluder(ctx, room, occluder, behind, env, time) {
+    ctx.save();
+    ctx.beginPath();
+    occluder.points.forEach(({ x, y }, index) => (index ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+    ctx.clip();
+    this.themePainter.drawRegion(ctx, room, occluder.bbox);
+    drawEnvironment(ctx, room, env, time, this.motion);
+    if (occluder.facility === "core") drawThemedCore(ctx, room, time, this.health, this.corePulse);
+    ctx.globalAlpha = room.xray.alpha;
+    for (const actor of behind) actor.draw();
+    ctx.restore();
+    this.stats.occluded += behind.length;
   }
 
   drawEnemy(ctx, enemy) {

@@ -121,8 +121,11 @@ export class EncounterField {
   }
 
   place(enemy, room) {
-    const { approach } = room.facilities.find((zone) => zone.id === enemy.zone);
-    enemy.anchor = floorPoint(room, { x: approach.x + enemy.offset, y: approach.y + 14 });
+    const { approach, spawn } = room.facilities.find((zone) => zone.id === enemy.zone);
+    // Themed worlds name a spawn point; the fitted room keeps its approach offset.
+    const spot = spawn || { x: approach.x, y: approach.y + 14 };
+    const spread = spawn ? 0.6 : 1;
+    enemy.anchor = floorPoint(room, { x: spot.x + enemy.offset * spread, y: spot.y });
     Object.assign(enemy, enemy.anchor);
   }
 

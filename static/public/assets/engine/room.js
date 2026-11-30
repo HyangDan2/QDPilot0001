@@ -4,7 +4,7 @@
 import { TAU, clamp } from "./config.js";
 import { hexAlpha, roundRect } from "./effects.js";
 
-const STAGES = [
+export const STAGES = [
   { level: 1, name: "Outpost", color: "#73c8ee" },
   { level: 5, name: "Research Lab", color: "#75e3bf" },
   { level: 10, name: "Cyber Core", color: "#a9a0ff" },
@@ -101,7 +101,8 @@ export function findRoute(start, target, room) {
 }
 
 export function floorPoint(room, point) {
-  return { x: clamp(point.x, 38, room.width - 38), y: clamp(point.y, 103, room.height - 32) };
+  const floor = room.floor || { left: 38, right: room.width - 38, top: 103, bottom: room.height - 32 };
+  return { x: clamp(point.x, floor.left, floor.right), y: clamp(point.y, floor.top, floor.bottom) };
 }
 
 export class RoomPainter {

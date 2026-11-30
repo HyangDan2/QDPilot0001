@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "note": "Overlays only add light and motion to equipment already painted in background.webp. Each group names the observation that drives it; unobserved sources stay dark and still.",
+  "core": {
+    "source": "health",
+    "ring": { "center": [0.5, 0.455], "rx": 0.086, "squash": 0.36 },
+    "glow": { "center": [0.5, 0.415], "radius": 0.06 }
+  },
+  "development": {
+    "source": "commits",
+    "monitors": [
+      { "at": [0.138, 0.268], "size": [0.036, 0.034] },
+      { "at": [0.176, 0.244], "size": [0.036, 0.034] },
+      { "at": [0.218, 0.221], "size": [0.036, 0.034] }
+    ],
+    "status": [[0.276, 0.205], [0.276, 0.225], [0.276, 0.245]]
+  },
+  "web": {
+    "source": "traffic",
+    "portal": { "center": [0.802, 0.232], "radius": 0.05 }
+  },
+  "cooling": {
+    "source": "resources",
+    "fans": [
+      { "center": [0.2075, 0.612], "radius": 0.021 },
+      { "center": [0.2615, 0.612], "radius": 0.021 }
+    ],
+    "coil": { "center": [0.175, 0.735], "radius": 0.045 }
+  },
+  "storage": {
+    "source": "disk",
+    "racks": [
+      { "x": 0.733, "top": 0.64, "bottom": 0.745, "rows": 5 },
+      { "x": 0.786, "top": 0.65, "bottom": 0.755, "rows": 5 },
+      { "x": 0.838, "top": 0.665, "bottom": 0.77, "rows": 5 }
+    ]
+  },
+  "links": [
+    { "facility": "development", "path": [[0.178, 0.395], [0.178, 0.46], [0.405, 0.46]] },
+    { "facility": "web", "path": [[0.822, 0.4], [0.822, 0.46], [0.595, 0.46]] },
+    { "facility": "cooling", "path": [[0.178, 0.515], [0.178, 0.49], [0.405, 0.49]] },
+    { "facility": "storage", "path": [[0.822, 0.545], [0.822, 0.49], [0.595, 0.49]] }
+  ]
+}

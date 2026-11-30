@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "id": "hightech",
+  "name": "High-Tech World",
+  "coordinates": "All points are normalized 0..1 against the reference image. Rects are [left, top, right, bottom]; points are [x, y].",
+  "image": {
+    "width": 1448,
+    "height": 1086,
+    "background": "background.webp",
+    "foreground": null,
+    "backdrop": "#0c0a1c"
+  },
+  "world": {
+    "width": 840,
+    "height": 630,
+    "heroHeight": 0.178,
+    "enemySize": 0.066,
+    "patrolJitter": 0.022
+  },
+  "anchors": {
+    "hero": [0.5, 1.0],
+    "enemy": [0.5, 1.0]
+  },
+  "walkable": [0.045, 0.13, 0.955, 0.85],
+  "collision": [
+    { "id": "core", "rect": [0.405, 0.365, 0.595, 0.555] },
+    { "id": "development", "rect": [0.045, 0.10, 0.335, 0.355] },
+    { "id": "web", "rect": [0.655, 0.10, 0.955, 0.355] },
+    { "id": "cooling", "rect": [0.045, 0.515, 0.348, 0.812] },
+    { "id": "storage", "rect": [0.662, 0.548, 0.955, 0.795] }
+  ],
+  "waypoints": [
+    [0.5, 0.25], [0.5, 0.64], [0.5, 0.80],
+    [0.36, 0.45], [0.64, 0.45],
+    [0.22, 0.44], [0.78, 0.44],
+    [0.40, 0.83], [0.60, 0.83]
+  ],
+  "spawn": {
+    "hero": [0.5, 0.605]
+  },
+  "core": {
+    "center": [0.5, 0.455],
+    "crystal": [0.5, 0.415],
+    "radius": 0.072,
+    "label": [0.5, 0.318],
+    "hitbox": [0.39, 0.33, 0.61, 0.58]
+  },
+  "facilities": [
+    {
+      "id": "development", "name": "개발", "color": "#8dacf9",
+      "hitbox": [0.075, 0.105, 0.375, 0.395],
+      "approach": [0.235, 0.405],
+      "repair": [0.235, 0.405],
+      "spawn": [0.215, 0.43],
+      "label": [0.225, 0.118],
+      "z": 0.355
+    },
+    {
+      "id": "web", "name": "웹 게이트", "color": "#60e7d8",
+      "hitbox": [0.628, 0.105, 0.928, 0.4],
+      "approach": [0.79, 0.405],
+      "repair": [0.79, 0.405],
+      "spawn": [0.775, 0.43],
+      "label": [0.79, 0.118],
+      "z": 0.355
+    },
+    {
+      "id": "cooling", "name": "전력·냉각", "color": "#f4ad78",
+      "hitbox": [0.065, 0.51, 0.372, 0.84],
+      "approach": [0.392, 0.69],
+      "repair": [0.392, 0.69],
+      "spawn": [0.42, 0.72],
+      "label": [0.215, 0.5],
+      "z": 0.812
+    },
+    {
+      "id": "storage", "name": "데이터 저장", "color": "#c9a2ff",
+      "hitbox": [0.632, 0.535, 0.932, 0.84],
+      "approach": [0.615, 0.69],
+      "repair": [0.615, 0.69],
+      "spawn": [0.585, 0.72],
+      "label": [0.795, 0.525],
+      "z": 0.795
+    }
+  ],
+  "zOrder": ["backdrop", "background", "environment", "core", "entities", "foreground", "effects", "labels", "debug"]
+}

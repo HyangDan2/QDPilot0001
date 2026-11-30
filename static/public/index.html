@@ -7,6 +7,25 @@
   <meta name="theme-color" content="#0b0b15">
   <meta name="description" content="HD2Lab의 서버 가동과 개발 활동을 하나의 게임 월드에서 관전합니다.">
   <title>HD2Core · Idle Ops</title>
+  <link rel="canonical" href="https://hd2lab.duckdns.org/idle-ops/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="HD²LAB">
+  <meta property="og:title" content="Idle Ops — Eternal Core">
+  <meta property="og:description" content="HD2Lab의 서버 가동과 개발 활동을 하나의 게임 월드에서 관전합니다.">
+  <meta property="og:url" content="https://hd2lab.duckdns.org/idle-ops/">
+  <meta property="og:image" content="https://hd2lab.duckdns.org/idle-ops/assets/og/idle-ops-og-7f97bb8348.jpg">
+  <meta property="og:image:secure_url" content="https://hd2lab.duckdns.org/idle-ops/assets/og/idle-ops-og-7f97bb8348.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="IDLE OPS · ETERNAL CORE — HD²LAB Beyond Dimensions. 중앙 코어와 네 개의 시설로 이루어진 하이테크 서버 월드.">
+  <meta property="og:locale" content="ko_KR">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Idle Ops — Eternal Core">
+  <meta name="twitter:description" content="HD2Lab의 서버 가동과 개발 활동을 하나의 게임 월드에서 관전합니다.">
+  <meta name="twitter:image" content="https://hd2lab.duckdns.org/idle-ops/assets/og/idle-ops-og-7f97bb8348.jpg">
+  <meta name="twitter:image:alt" content="IDLE OPS · ETERNAL CORE — HD²LAB Beyond Dimensions">
+  <link rel="preload" as="image" type="image/webp" href="assets/worlds/hightech/background.webp">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/world.css">
   <script type="module" src="assets/world.js"></script>
@@ -61,6 +80,33 @@
           <button type="button" class="facility" data-room="cooling" aria-label="전력·냉각 지표" aria-haspopup="dialog" aria-controls="world-details"></button>
           <button type="button" class="facility" data-room="storage" aria-label="데이터 저장 지표" aria-haspopup="dialog" aria-controls="world-details"></button>
           <button type="button" class="facility" data-room="core" aria-label="중앙 코어 지표" aria-haspopup="dialog" aria-controls="world-details"></button>
+        </div>
+        <div id="summary" class="summary" aria-label="월드 요약" hidden>
+          <div class="summary-cards">
+            <button type="button" class="summary-card" data-room="development" data-state="unknown" aria-haspopup="dialog" aria-controls="world-details">
+              <span class="summary-name"><span class="long">개발</span><span class="short">개발</span></span>
+              <strong id="sum-development">—</strong><small id="sum-development-note">오늘 커밋</small>
+            </button>
+            <button type="button" class="summary-card" data-room="web" data-state="unknown" aria-haspopup="dialog" aria-controls="world-details">
+              <span class="summary-name"><span class="long">웹 게이트</span><span class="short">웹</span></span>
+              <strong id="sum-web">—</strong><small id="sum-web-note">오늘 요청</small>
+            </button>
+            <button type="button" class="summary-card" data-room="cooling" data-state="unknown" aria-haspopup="dialog" aria-controls="world-details">
+              <span class="summary-name"><span class="long">전력·냉각</span><span class="short">냉각</span></span>
+              <strong id="sum-cooling">—</strong><small id="sum-cooling-note">CPU</small>
+            </button>
+            <button type="button" class="summary-card" data-room="storage" data-state="unknown" aria-haspopup="dialog" aria-controls="world-details">
+              <span class="summary-name"><span class="long">데이터 저장</span><span class="short">저장</span></span>
+              <strong id="sum-storage">—</strong><small id="sum-storage-note">디스크</small>
+            </button>
+          </div>
+          <button type="button" id="sum-incidents" class="summary-line" data-room="feed" data-state="unknown" aria-haspopup="dialog" aria-controls="world-details">
+            <span id="sum-incidents-text">실제 장애 확인 중</span><span aria-hidden="true">›</span>
+          </button>
+          <button type="button" class="summary-feed" data-room="feed" aria-haspopup="dialog" aria-controls="world-details">
+            <span class="summary-feed-head"><span>월드 기록</span><span>전체 보기 ›</span></span>
+            <ol id="sum-feed"></ol>
+          </button>
         </div>
       </div>
       <dialog id="world-details" aria-labelledby="detail-title">

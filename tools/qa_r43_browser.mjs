@@ -156,8 +156,38 @@ try {
     const motion = await sampleMotion(page, 4);
     assert.equal(motion.inObstacle, 0, `${name}: hero entered collision`);
     assert.equal(motion.offFloor, 0, `${name}: hero left walkable area`);
+    const summary = await page.evaluate(() => {
+      const panel = document.getElementById("summary");
+      const view = document.querySelector(".viewport").getBoundingClientRect();
+      if (panel.hidden) return { shown: false };
+      const box = panel.getBoundingClientRect();
+      const world = window.qaScene.room;
+      const visible = (el) => !el.hidden && el.getBoundingClientRect().height > 0;
+      const rows = [...panel.querySelectorAll(".summary-feed li")].filter(visible);
+      const clipped = [...panel.querySelectorAll("button")].filter(visible)
+        .some((el) => el.getBoundingClientRect().bottom > box.bottom + 0.5);
+      return {
+        shown: true, tier: panel.dataset.tier, height: Math.round(box.height), feedRows: rows.length, clipped,
+        withinViewport: box.bottom <= view.bottom + 0.5,
+        belowWorld: box.top >= view.top + world.offsetY + world.height * world.scale - 0.5,
+        states: [...panel.querySelectorAll(".summary-card")].map((card) => `${card.dataset.room}:${card.dataset.state}`),
+      };
+    });
+    const expectTier = { "mobile-390": "full", "mobile-320": "compact" }[name];
+    if (expectTier) {
+      assert.ok(summary.shown && summary.tier === expectTier, `${name}: summary tier ${summary.tier}`);
+      assert.ok(summary.withinViewport && summary.belowWorld && !summary.clipped, `${name}: summary placement`);
+      if (expectTier === "full") assert.ok(summary.feedRows >= 1, `${name}: no feed rows`);
+      await page.click('.summary-card[data-room="cooling"]');
+      await page.waitForFunction(() => document.getElementById("world-details").open);
+      assert.equal(await page.textContent("#detail-title"), "전력·냉각");
+      await page.evaluate(() => document.getElementById("world-details").close());
+      assert.ok(!(await layoutCheck(page)).scroll, `${name}: summary caused scroll`);
+    } else {
+      assert.equal(summary.shown, false, `${name}: summary should stay hidden`);
+    }
     await page.screenshot({ path: join(output, `${name}.jpg`), quality: 84 });
-    report.viewports[name] = { ...layout, motion };
+    report.viewports[name] = { ...layout, motion, summary };
     await page.close();
   }
 

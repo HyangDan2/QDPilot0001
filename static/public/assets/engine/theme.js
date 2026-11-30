@@ -8,6 +8,7 @@ import { STAGES } from "./room.js";
 export const DEFAULT_THEME = "hightech";
 const THEMES = new URL("../worlds/", import.meta.url);
 const LOAD_TIMEOUT_MS = 6000;
+export const SUMMARY_MIN = 120;
 
 function loadImage(url) {
   return new Promise((resolve, reject) => {
@@ -101,15 +102,20 @@ export function layoutTheme(theme, screenWidth, screenHeight, level = 1) {
     };
   });
   const scale = Math.min(screenWidth / width, screenHeight / height);
+  const portrait = screenWidth / screenHeight < 1.15;
+  // Portrait screens pin the world to the top so the space below can hold
+  // the summary panel; too little room keeps the world centered instead.
+  const free = screenHeight - height * scale;
+  const summarySpace = portrait && free >= SUMMARY_MIN ? free : 0;
   return {
-    theme, width, height, scale, compact: false, portrait: screenWidth / screenHeight < 1.15,
+    theme, width, height, scale, compact: false, portrait, summarySpace,
     core, stage, tier, facilities, obstacles, floor, waypoints,
     corners: [...corners, ...waypoints].filter((point) => !blocked(point)),
     home: pointIn(world, map.spawn.hero),
     heroHeight: map.world.heroHeight * height,
     enemySize: map.world.enemySize * height,
     patrolJitter: (map.world.patrolJitter ?? 0.02) * width,
-    offsetX: (screenWidth - width * scale) / 2, offsetY: (screenHeight - height * scale) / 2,
+    offsetX: (screenWidth - width * scale) / 2, offsetY: summarySpace ? 0 : free / 2,
   };
 }
 

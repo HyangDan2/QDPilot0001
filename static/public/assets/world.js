@@ -8,6 +8,8 @@ const pollInterval = 8000;
 const feedLimit = 14;
 const uptimeRewardSeconds = 86400;
 const formatter = new Intl.NumberFormat("ko-KR");
+const compactNumber = new Intl.NumberFormat("ko-KR", { notation: "compact", maximumFractionDigits: 1 });
+const SUMMARY_FULL = 240;
 const decimal = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 1 });
 const eventLabels = {
   commit: "개발 커밋 XP 반영",
@@ -214,6 +216,83 @@ function renderServiceStatus(summary, disconnected = false) {
   }));
 }
 
+function summaryCard(id, state, value, note) {
+  const card = document.querySelector(`.summary-card[data-room="${id}"]`);
+  card.dataset.state = state;
+  $(`sum-${id}`).textContent = state === "unknown" ? "미관측" : value;
+  $(`sum-${id}-note`).textContent = note;
+}
+
+// Mobile portrait summary: the same observations as the detail sheets,
+// unobserved sources say so instead of showing zero.
+function renderSummary(result, disconnected = false) {
+  const { world, infrastructure } = result;
+  const { health, resources, traffic } = infrastructure;
+  const live = (state) => (disconnected && state === "live" ? "stale" : state === "live" || state === "stale" ? state : "unknown");
+  const commits = Number.isFinite(world.todayEligibleCommits);
+  summaryCard("development", commits ? (disconnected ? "stale" : "live") : "unknown",
+    reading(world.todayEligibleCommits), `오늘 커밋 · 개발 XP ${reading(world.commitXp, compactNumber.format)}`);
+
+  const trafficState = live(traffic.state);
+  const today = traffic.today ?? {};
+  const dayKnown = (today.coverage === "continuous" || today.coverage === "partial") && Number.isFinite(today.requests);
+  const requests = dayKnown ? today.requests : traffic.requests;
+  summaryCard("web", Number.isFinite(requests) ? trafficState : "unknown", reading(requests, compactNumber.format),
+    `${dayKnown ? "오늘 요청" : "최근 요청"} · 5xx ${reading(trafficState === "unknown" ? NaN : traffic.errors5xx)}`);
+
+  const resourceState = live(resources.state);
+  const resource = resourceState === "unknown" ? {} : resources;
+  const temperature = reading(resource.temperature, (number) => `${decimal.format(number)}°C`);
+  summaryCard("cooling", Number.isFinite(resource.cpu) ? resourceState : "unknown",
+    reading(resource.cpu, (number) => `${decimal.format(number)}%`),
+    `CPU · ${temperature} · 가동 ${duration(health.hostUptime)}`);
+  summaryCard("storage", Number.isFinite(resource.disk) ? resourceState : "unknown",
+    reading(resource.disk, (number) => `${decimal.format(number)}%`), "디스크 사용량");
+
+  const incidents = result.incidentCount ?? result.incidents.filter((item) => item.active).length;
+  const line = $("sum-incidents");
+  line.dataset.state = !Number.isFinite(incidents) ? "unknown" : incidents > 0 ? "active" : "clear";
+  $("sum-incidents-text").textContent = !Number.isFinite(incidents) ? "실제 장애 확인 중"
+    : incidents > 0 ? `실제 미해결 장애 ${formatter.format(incidents)}건 · 향단이 대응 중` : "실제 미해결 장애 없음";
+
+  const items = [];
+  for (const event of [...result.events].reverse()) {
+    const title = eventTitle(event);
+    if (!title) continue;
+    const item = node("li");
+    if (event.type === "incident_opened") item.className = "is-incident";
+    if (event.type === "incident_resolved") item.className = "is-resolved";
+    item.append(node("span", title), node("time", age(event.at)));
+    items.push(item);
+    if (items.length >= 6) break;
+  }
+  $("sum-feed").replaceChildren(...items);
+  fitSummary();
+}
+
+// Drop feed rows that would be cut off so the panel never scrolls or clips mid-row.
+function fitSummary() {
+  const panel = $("summary");
+  if (panel.hidden) return;
+  const feed = panel.querySelector(".summary-feed");
+  feed.hidden = panel.dataset.tier !== "full";
+  if (feed.hidden) return;
+  const rows = [...feed.querySelectorAll("li")];
+  for (const row of rows) row.hidden = false;
+  const limit = feed.getBoundingClientRect().bottom - 4;
+  for (const row of rows) row.hidden = row.getBoundingClientRect().bottom > limit;
+  feed.hidden = rows.length > 0 && rows.every((row) => row.hidden);
+}
+
+function placeSummary({ summarySpace = 0, offsetY, height, scale }) {
+  const panel = $("summary");
+  panel.hidden = !summarySpace;
+  if (!summarySpace) return;
+  panel.style.top = `${offsetY + height * scale}px`;
+  panel.dataset.tier = summarySpace >= SUMMARY_FULL ? "full" : "compact";
+  fitSummary();
+}
+
 function render(result, fresh, animate, gap) {
   renderWorld(result.world);
   $("last-sync").textContent = Number.isFinite(result.serverTime)
@@ -224,6 +303,7 @@ function render(result, fresh, animate, gap) {
   const incidents = result.incidentCount ?? result.incidents.filter((item) => item.active).length;
   $("incident-count").textContent = `실제 미해결 장애 ${reading(incidents)}건`;
   renderFeed(result.events, gap);
+  renderSummary(result);
   scene?.setSnapshot({ ...result, events: fresh }, { animate });
 }
 
@@ -264,6 +344,7 @@ async function load() {
     if (snapshot) {
       renderSources(snapshot.infrastructure, true);
       renderServiceStatus(snapshot.serviceStatus, true);
+      renderSummary(snapshot, true);
       if (!connectionLost) {
         const { infrastructure } = snapshot;
         scene?.setSnapshot({
@@ -328,7 +409,7 @@ function openDetail(id) {
   dialog.querySelector(".detail-body").scrollTop = 0;
 }
 
-for (const button of facilityButtons.values()) {
+for (const button of [...facilityButtons.values(), ...$("summary").querySelectorAll("button[data-room]")]) {
   button.addEventListener("click", () => openDetail(button.dataset.room));
 }
 $("sync").addEventListener("click", () => openDetail("sync"));
@@ -341,7 +422,8 @@ dialog.addEventListener("click", (event) => {
 
 const boxRegion = (id, { left, top, right, bottom }) => ({ id, left, top, width: right - left, height: bottom - top });
 
-function alignFacilities({ facilities, core, offsetX, offsetY, scale }) {
+function alignFacilities(room) {
+  const { facilities, core, offsetX, offsetY, scale } = room;
   // Themed worlds carry hitboxes from the map manifest. The fitted room
   // includes the visible labels and a few logical pixels of screen shake.
   const regions = facilities.map(({ id, x, y, w, h, hitbox }) => hitbox ? boxRegion(id, hitbox) : ({
@@ -357,6 +439,7 @@ function alignFacilities({ facilities, core, offsetX, offsetY, scale }) {
       width: `${width * scale}px`, height: `${height * scale}px`,
     });
   }
+  placeSummary(room);
 }
 
 try {

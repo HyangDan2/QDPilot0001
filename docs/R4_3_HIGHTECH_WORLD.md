@@ -57,6 +57,30 @@ folder under `assets/worlds/` with the same three files.
 - **Foreground**: supported but `null`. The art is a single flat layer, and
   collision keeps actors in front of the equipment.
 
+## Mobile summary panel
+
+On portrait screens (width ÷ height < 1.15) the world is pinned to the top of
+the canvas. The space left below it holds a summary panel, sized to fit
+without scrolling.
+
+| Space below the world | Panel | Example |
+|---|---|---|
+| 240 px or more | Four facility cards, the real-incident line and as many recent world-log rows as fit whole | 390×844 (387 px) |
+| 120 to 240 px | Four facility chips in one row and the incident line | 320×568 (138 px) |
+| Under 120 px, landscape, desktop or fallback room | No panel; the world stays centered | 844×390, 1440×900 |
+
+The cards reuse the public state already loaded for the detail sheets:
+
+- **Development**: today's commits and development XP.
+- **Web gate**: today's or recent requests, and 5xx responses.
+- **Power & cooling**: CPU, temperature and host uptime.
+- **Data storage**: disk usage.
+
+An unobserved source shows "미관측" with a grey dot instead of a zero. A stale
+source shows an amber dot. Tapping a card, the incident line or the log opens
+the existing modal or bottom sheet. Log rows that would be cut off are hidden,
+so the panel never scrolls or clips mid-row.
+
 ## Dynamic environment and observations
 
 | Overlay | Source | Active | Observed, quiet | Unobserved |
@@ -110,6 +134,7 @@ disposable demo DB. Evidence is in `docs/screenshots/r4.3/` and `qa-r43.json`.
 | Auto combat | Routine monsters spawn at manifest spawns and are fought (attack observed) |
 | Modal open | World kept running (1.48 s advanced in 1.5 s) |
 | Mobile bottom sheet | Unchanged (`mobile-390-sheet.jpg`) |
+| Mobile summary panel | 390: full tier, 6 log rows, below the world, not clipped. 320: compact tier. Landscape and desktop: hidden. Card tap opens the matching sheet. No page scroll |
 | Background blocked | Falls back to the R4.2 room with 4 facilities (`fallback-1440.jpg`) |
 | Reduced motion | Loop stopped, still frame (`mobile-390-reduced.jpg`) |
 | Debug overlay | Visible only with `?debug=map`, off by default |
@@ -133,11 +158,9 @@ release folder, as in R4.2. No nginx, systemd or DB step is needed.
 
 Open items:
 
-1. **Mobile portrait framing.** The art is 4:3, so a 390×844 portrait phone
-   shows it at 372×279 inside a blurred margin. The hero and labels are small
-   there. The best fix is a portrait (about 3:4) variant of artwork no. 4 that
-   reuses the same `map.json` schema in a second theme folder. A camera crop to
-   the walkable area would gain only about 9%.
+1. **Mobile portrait scale.** The space left below the world is now the
+   summary panel. The world itself is still 372×279 on a 390 px phone, so the
+   hero and labels stay small. A portrait variant of the art remains optional.
 2. **Cut-out foreground.** Letting the hero walk behind equipment would need
    alpha-separated facility layers from the artist. The schema already
    supports `foreground`.

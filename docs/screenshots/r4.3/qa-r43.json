@@ -11,10 +11,13 @@
       "aspectError": 0,
       "scroll": false,
       "motion": {
-        "samples": 78,
+        "samples": 77,
         "inObstacle": 0,
         "offFloor": 0,
-        "moved": 556
+        "moved": 601
+      },
+      "summary": {
+        "shown": false
       }
     },
     "mobile-390": {
@@ -31,7 +34,22 @@
         "samples": 78,
         "inObstacle": 0,
         "offFloor": 0,
-        "moved": 574
+        "moved": 596
+      },
+      "summary": {
+        "shown": true,
+        "tier": "full",
+        "height": 387,
+        "feedRows": 6,
+        "clipped": false,
+        "withinViewport": true,
+        "belowWorld": true,
+        "states": [
+          "development:live",
+          "web:live",
+          "cooling:live",
+          "storage:live"
+        ]
       }
     },
     "mobile-320": {
@@ -48,7 +66,22 @@
         "samples": 78,
         "inObstacle": 0,
         "offFloor": 0,
-        "moved": 604
+        "moved": 529
+      },
+      "summary": {
+        "shown": true,
+        "tier": "compact",
+        "height": 138,
+        "feedRows": 0,
+        "clipped": false,
+        "withinViewport": true,
+        "belowWorld": true,
+        "states": [
+          "development:live",
+          "web:live",
+          "cooling:live",
+          "storage:live"
+        ]
       }
     },
     "mobile-390-landscape": {
@@ -62,10 +95,13 @@
       "aspectError": 0,
       "scroll": false,
       "motion": {
-        "samples": 78,
+        "samples": 77,
         "inObstacle": 0,
         "offFloor": 0,
-        "moved": 608
+        "moved": 557
+      },
+      "summary": {
+        "shown": false
       }
     }
   },
@@ -78,7 +114,7 @@
       "height": "630"
     },
     "modalCombat": {
-      "advancedSeconds": 1.48
+      "advancedSeconds": 1.5
     },
     "animations": [
       "attack",
@@ -89,9 +125,9 @@
       "run"
     ],
     "render": {
-      "frames": 955,
-      "avgMs": 0.265,
-      "maxMs": 25.8
+      "frames": 943,
+      "avgMs": 0.273,
+      "maxMs": 25.5
     },
     "fallback": {
       "theme": null,

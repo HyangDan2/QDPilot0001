@@ -81,6 +81,33 @@
           <button type="button" class="facility" data-room="storage" aria-label="데이터 저장 지표" aria-haspopup="dialog" aria-controls="world-details"></button>
           <button type="button" class="facility" data-room="core" aria-label="중앙 코어 지표" aria-haspopup="dialog" aria-controls="world-details"></button>
         </div>
+        <div id="summary" class="summary" aria-label="월드 요약" hidden>
+          <div class="summary-cards">
+            <button type="button" class="summary-card" data-room="development" data-state="unknown" aria-haspopup="dialog" aria-controls="world-details">
+              <span class="summary-name"><span class="long">개발</span><span class="short">개발</span></span>
+              <strong id="sum-development">—</strong><small id="sum-development-note">오늘 커밋</small>
+            </button>
+            <button type="button" class="summary-card" data-room="web" data-state="unknown" aria-haspopup="dialog" aria-controls="world-details">
+              <span class="summary-name"><span class="long">웹 게이트</span><span class="short">웹</span></span>
+              <strong id="sum-web">—</strong><small id="sum-web-note">오늘 요청</small>
+            </button>
+            <button type="button" class="summary-card" data-room="cooling" data-state="unknown" aria-haspopup="dialog" aria-controls="world-details">
+              <span class="summary-name"><span class="long">전력·냉각</span><span class="short">냉각</span></span>
+              <strong id="sum-cooling">—</strong><small id="sum-cooling-note">CPU</small>
+            </button>
+            <button type="button" class="summary-card" data-room="storage" data-state="unknown" aria-haspopup="dialog" aria-controls="world-details">
+              <span class="summary-name"><span class="long">데이터 저장</span><span class="short">저장</span></span>
+              <strong id="sum-storage">—</strong><small id="sum-storage-note">디스크</small>
+            </button>
+          </div>
+          <button type="button" id="sum-incidents" class="summary-line" data-room="feed" data-state="unknown" aria-haspopup="dialog" aria-controls="world-details">
+            <span id="sum-incidents-text">실제 장애 확인 중</span><span aria-hidden="true">›</span>
+          </button>
+          <button type="button" class="summary-feed" data-room="feed" aria-haspopup="dialog" aria-controls="world-details">
+            <span class="summary-feed-head"><span>월드 기록</span><span>전체 보기 ›</span></span>
+            <ol id="sum-feed"></ol>
+          </button>
+        </div>
       </div>
       <dialog id="world-details" aria-labelledby="detail-title">
         <div class="detail-card">

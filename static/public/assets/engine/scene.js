@@ -6,6 +6,9 @@ import { Effects, hexAlpha, roundRect } from "./effects.js";
 import { HeroController } from "./motion.js";
 import { EncounterField, ENEMY_STYLE } from "./combat.js";
 import { RoomPainter, layoutWorld, drawCore, drawFacility, floorPoint } from "./room.js";
+import { ThemePainter, loadTheme, layoutTheme } from "./theme.js";
+import { drawEnvironment, drawThemedCore, drawLabels } from "./environment.js";
+import { mapDebugEnabled, drawDebug, drawDebugLegend } from "./debug.js";
 
 const HEALTH_STATES = new Set(["healthy", "unhealthy", "unknown", "stale"]);
 const CELEBRATIONS = new Set(["install", "levelup", "uptime_xp", "reboot"]);
@@ -26,6 +29,11 @@ export class WorldScene {
 
     this.effects = new Effects();
     this.painter = new RoomPainter();
+    this.themePainter = new ThemePainter();
+    // undefined while loading, null when the themed world is unavailable
+    // (the fitted procedural room is then the fallback).
+    this.theme = options.theme === false ? null : undefined;
+    this.debugMap = mapDebugEnabled();
     this.combat = new EncounterField();
     this.hero = new HeroController(this);
     this.animator = this.hero.animator;
@@ -39,6 +47,12 @@ export class WorldScene {
     this.healthDeadline = 0;
     this.trafficDeadline = 0;
     this.traffic = 0;
+    this.trafficState = "unknown";
+    this.commits = null;
+    this.resourcesLive = false;
+    this.resourcesDeadline = 0;
+    this.cpu = null;
+    this.diskObserved = false;
     this.demo = false;
     this.eventCursor = 0;
     this.skipEvents = true;
@@ -65,11 +79,39 @@ export class WorldScene {
     window.addEventListener("orientationchange", this.resize);
     document.addEventListener("visibilitychange", this.visibility);
     this.loadSprites();
+    if (this.theme === undefined) this.loadWorldTheme();
     if (this.motion && !document.hidden) this.start();
   }
 
   get heroHeight() {
-    return this.room.compact ? 108 : 134;
+    return this.room.heroHeight ?? (this.room.compact ? 108 : 134);
+  }
+
+  layout(width, height, level) {
+    return this.theme ? layoutTheme(this.theme, width, height, level) : layoutWorld(width, height, level);
+  }
+
+  async loadWorldTheme() {
+    try {
+      this.theme = await loadTheme();
+    } catch (error) {
+      console.warn("Idle Ops world theme unavailable; using the fitted room.", error);
+      this.theme = null;
+    }
+    this.relayout();
+  }
+
+  relayout() {
+    const previous = this.room;
+    this.room = this.layout(this.width, this.height, this.level);
+    this.onLayout?.(this.room);
+    if (!previous || previous.compact !== this.room.compact || previous.theme !== this.room.theme) {
+      this.hero.reset();
+      for (const enemy of this.combat.enemies) this.combat.place(enemy, this.room);
+      // Repair coordinates are local to the previous view size.
+      this.repairJob = null;
+    }
+    this.render();
   }
 
   async loadSprites() {
@@ -131,16 +173,7 @@ export class WorldScene {
     this.canvas.width = Math.round(width * dpr);
     this.canvas.height = Math.round(height * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const previous = this.room;
-    this.room = layoutWorld(width, height, this.level);
-    this.onLayout?.(this.room);
-    if (!previous || previous.compact !== this.room.compact) {
-      this.hero.reset();
-      for (const enemy of this.combat.enemies) this.combat.place(enemy, this.room);
-      // Repair coordinates are local to the previous view size.
-      this.repairJob = null;
-    }
-    this.render();
+    this.relayout();
   }
 
   heroSpot() {
@@ -152,6 +185,8 @@ export class WorldScene {
     this.patrol = (this.patrol + 1) % this.room.facilities.length;
     const order = [0, 3, 1, 2];
     const { approach } = this.room.facilities[order[this.patrol]];
+    const jitter = this.room.patrolJitter;
+    if (jitter) return floorPoint(this.room, { x: approach.x + rand(-jitter, jitter), y: approach.y + rand(0, jitter) });
     return floorPoint(this.room, { x: approach.x + rand(-23, 23), y: approach.y + rand(4, 25) });
   }
 
@@ -171,7 +206,7 @@ export class WorldScene {
     const level = Math.max(1, Number(payload.world?.level) || 1);
     if (level !== this.level) {
       this.level = level;
-      this.room = layoutWorld(this.width, this.height, level);
+      this.room = this.layout(this.width, this.height, level);
     }
     if (reset || !animate) this.clearTransient();
     if (payload.cursorReset || this.demo !== Boolean(payload.demo)) this.eventCursor = 0;
@@ -185,6 +220,14 @@ export class WorldScene {
     this.healthDeadline = clock + this.freshnessSeconds(health, serverTime) * 1000;
     this.traffic = traffic?.state === "live" && Number.isFinite(traffic.requests) ? Math.max(0, traffic.requests) : 0;
     this.trafficDeadline = clock + this.freshnessSeconds(traffic, serverTime) * 1000;
+    this.trafficState = traffic?.state === "live" ? "live" : "unknown";
+    const commits = Number(payload.world?.todayEligibleCommits);
+    this.commits = payload.world?.todayEligibleCommits == null || !Number.isFinite(commits) ? null : commits;
+    const resources = payload.infrastructure?.resources;
+    this.resourcesLive = resources?.state === "live";
+    this.resourcesDeadline = clock + this.freshnessSeconds(resources, serverTime) * 1000;
+    this.cpu = Number.isFinite(resources?.cpu) ? resources.cpu : null;
+    this.diskObserved = this.resourcesLive && Number.isFinite(resources?.disk);
     this.refreshFreshness(clock);
     this.combat.setOperational(this.health === "healthy", this.traffic);
 
@@ -213,6 +256,11 @@ export class WorldScene {
     if (this.traffic > 0 && clock >= this.trafficDeadline) {
       this.traffic = 0;
       this.combat.setOperational(this.health === "healthy", 0);
+    }
+    if (this.trafficState === "live" && clock >= this.trafficDeadline) this.trafficState = "stale";
+    if (this.resourcesLive && clock >= this.resourcesDeadline) {
+      this.resourcesLive = false;
+      this.diskObserved = false;
     }
   }
 
@@ -270,8 +318,8 @@ export class WorldScene {
     } else if (!enemy.routine) {
       this.effects.floatText(x, y - 12, "해결 확인", style.color);
       if (enemy.kind === "health" || enemy.kind === "heat") {
-        const { approach } = this.room.facilities.find((zone) => zone.id === enemy.zone);
-        this.repairJob = { id: enemy.id, point: approach };
+        const { approach, repair } = this.room.facilities.find((zone) => zone.id === enemy.zone);
+        this.repairJob = { id: enemy.id, point: repair || approach };
       }
     }
   }
@@ -295,11 +343,25 @@ export class WorldScene {
     }
   }
 
+  environment() {
+    return {
+      health: this.health, commits: this.commits, traffic: this.traffic,
+      trafficLive: this.trafficState === "live", resourcesLive: this.resourcesLive,
+      cpu: this.cpu, diskObserved: this.diskObserved,
+    };
+  }
+
   render() {
     const { ctx, room } = this;
     if (!room) return;
     ctx.fillStyle = "#080d1b";
     ctx.fillRect(0, 0, this.width, this.height);
+    // Hold a blank frame while the themed world loads instead of flashing the fallback room.
+    if (this.theme === undefined) return;
+    if (room.theme) {
+      this.renderThemed(ctx, room);
+      return;
+    }
     const shake = this.motion ? this.shake : 0;
     const time = this.motion ? this.time : 0;
     ctx.save();
@@ -327,9 +389,44 @@ export class WorldScene {
     if (this.showFps) this.drawFps(ctx);
   }
 
+  renderThemed(ctx, room) {
+    const shake = this.motion ? this.shake : 0;
+    const time = this.motion ? this.time : 0;
+    const env = this.environment();
+    this.themePainter.drawBackdrop(ctx, room, this.width, this.height, this.dpr);
+    ctx.save();
+    ctx.translate(room.offsetX, room.offsetY);
+    ctx.scale(room.scale, room.scale);
+    ctx.beginPath();
+    ctx.rect(0, 0, room.width, room.height);
+    ctx.clip();
+    ctx.translate(shake ? rand(-shake, shake) : 0, shake ? rand(-shake, shake) : 0);
+    this.themePainter.draw(ctx, room, Math.min(LIMITS.dpr, this.dpr * room.scale));
+    drawEnvironment(ctx, room, env, time, this.motion);
+    drawThemedCore(ctx, room, time, this.health, this.corePulse);
+    // Painted facilities sit behind everything that walks: collision keeps
+    // actors in front of them, so actors only sort among themselves.
+    const actors = [
+      ...this.combat.enemies.map((enemy) => ({ y: enemy.y, draw: () => this.drawEnemy(ctx, enemy) })),
+      { y: this.hero.hero.y, draw: () => this.drawHero(ctx) },
+    ];
+    actors.sort((a, b) => a.y - b.y);
+    for (const item of actors) item.draw();
+    if (room.theme.foreground) ctx.drawImage(room.theme.foreground, 0, 0, room.width, room.height);
+    this.effects.drawSlashes(ctx);
+    this.effects.drawParticles(ctx);
+    this.effects.drawRings(ctx);
+    this.effects.drawTexts(ctx);
+    drawLabels(ctx, room, env);
+    if (this.debugMap) drawDebug(ctx, room, this.hero.hero, this.combat.enemies);
+    ctx.restore();
+    if (this.debugMap) drawDebugLegend(ctx);
+    if (this.showFps) this.drawFps(ctx);
+  }
+
   drawEnemy(ctx, enemy) {
     const style = ENEMY_STYLE[enemy.kind];
-    const size = (this.room.compact ? 34 : 45) * style.scale;
+    const size = (this.room.enemySize ?? (this.room.compact ? 34 : 45)) * style.scale;
     const hit = enemy.state === "hit";
     const art = this.library.bugArt(hit ? "hit" : "alive");
     const flip = flipFor(art?.facing || "left", enemy.dir);

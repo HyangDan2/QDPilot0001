@@ -339,12 +339,15 @@ dialog.addEventListener("click", (event) => {
   pointerOnBackdrop = false;
 });
 
+const boxRegion = (id, { left, top, right, bottom }) => ({ id, left, top, width: right - left, height: bottom - top });
+
 function alignFacilities({ facilities, core, offsetX, offsetY, scale }) {
-  // Include the visible labels and a few logical pixels of screen shake.
-  const regions = facilities.map(({ id, x, y, w, h }) => ({
+  // Themed worlds carry hitboxes from the map manifest. The fitted room
+  // includes the visible labels and a few logical pixels of screen shake.
+  const regions = facilities.map(({ id, x, y, w, h, hitbox }) => hitbox ? boxRegion(id, hitbox) : ({
     id, left: x - w / 2 - 5, top: y - h / 2 - 23, width: w + 10, height: h + 28,
   }));
-  regions.push({
+  regions.push(core.hitbox ? boxRegion("core", core.hitbox) : {
     id: "core", left: core.x - 95, top: core.y - core.radius - 32,
     width: 190, height: 2 * core.radius + 38,
   });

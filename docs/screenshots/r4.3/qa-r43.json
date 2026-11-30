@@ -1,0 +1,106 @@
+{
+  "viewports": {
+    "desktop-1440": {
+      "canvas": [
+        1389,
+        723
+      ],
+      "scale": 1.148,
+      "hitboxError": 0.01,
+      "fits": true,
+      "aspectError": 0,
+      "scroll": false,
+      "motion": {
+        "samples": 78,
+        "inObstacle": 0,
+        "offFloor": 0,
+        "moved": 556
+      }
+    },
+    "mobile-390": {
+      "canvas": [
+        372,
+        666
+      ],
+      "scale": 0.443,
+      "hitboxError": 0.01,
+      "fits": true,
+      "aspectError": 0,
+      "scroll": false,
+      "motion": {
+        "samples": 78,
+        "inObstacle": 0,
+        "offFloor": 0,
+        "moved": 574
+      }
+    },
+    "mobile-320": {
+      "canvas": [
+        302,
+        365
+      ],
+      "scale": 0.36,
+      "hitboxError": 0.02,
+      "fits": true,
+      "aspectError": 0,
+      "scroll": false,
+      "motion": {
+        "samples": 78,
+        "inObstacle": 0,
+        "offFloor": 0,
+        "moved": 604
+      }
+    },
+    "mobile-390-landscape": {
+      "canvas": [
+        813,
+        259
+      ],
+      "scale": 0.411,
+      "hitboxError": 0.02,
+      "fits": true,
+      "aspectError": 0,
+      "scroll": false,
+      "motion": {
+        "samples": 78,
+        "inObstacle": 0,
+        "offFloor": 0,
+        "moved": 608
+      }
+    }
+  },
+  "checks": {
+    "og": {
+      "tags": 13,
+      "image": "https://hd2lab.duckdns.org/idle-ops/assets/og/idle-ops-og-7f97bb8348.jpg",
+      "bytes": 257421,
+      "width": "1200",
+      "height": "630"
+    },
+    "modalCombat": {
+      "advancedSeconds": 1.48
+    },
+    "animations": [
+      "attack",
+      "idle",
+      "install",
+      "levelup",
+      "repair",
+      "run"
+    ],
+    "render": {
+      "frames": 955,
+      "avgMs": 0.265,
+      "maxMs": 25.8
+    },
+    "fallback": {
+      "theme": null,
+      "facilities": 4
+    },
+    "reducedMotion": {
+      "motion": false,
+      "running": false
+    }
+  },
+  "problems": []
+}

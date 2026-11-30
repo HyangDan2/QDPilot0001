@@ -26,6 +26,7 @@ only for local testing.
 ## Guides
 
 - [R4 work order](docs/R4_SUPERVISOR_WORK_ORDER.md)
+- [R4.3 High-Tech World: map manifest, effects, OG and QA](docs/R4_3_HIGHTECH_WORLD.md)
 - [R4 API, source configuration and release procedures](docs/R4_OPERATIONS.md)
 - [R4 integrated QA](docs/R4_QA.md) and [browser screenshots](docs/R4_BROWSER_QA.md)
 - [Game rules](docs/GAME_DESIGN.md), [economy](docs/ECONOMY_SPEC.md) and [animation](docs/ANIMATION_SPEC.md)

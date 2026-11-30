@@ -80,6 +80,14 @@ export function layoutTheme(theme, screenWidth, screenHeight, level = 1) {
     { x: right + 8, y: bottom + 8 }, { x: left - 8, y: bottom + 8 },
   ]);
   const waypoints = (map.waypoints || []).map((point) => pointIn(world, point));
+  // Occluders re-draw painted equipment over actors standing behind it.
+  const occluders = (map.occluders || []).map(({ id, facility, polygon, baseline }) => {
+    const points = polygon.map((point) => pointIn(world, point));
+    const xs = points.map((point) => point.x);
+    const ys = points.map((point) => point.y);
+    return { id, facility, points, baseline: baseline * height,
+      bbox: { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) } };
+  });
   const core = {
     ...pointIn(world, map.core.center),
     radius: map.core.radius * width,
@@ -109,7 +117,8 @@ export function layoutTheme(theme, screenWidth, screenHeight, level = 1) {
   const summarySpace = portrait && free >= SUMMARY_MIN ? free : 0;
   return {
     theme, width, height, scale, compact: false, portrait, summarySpace,
-    core, stage, tier, facilities, obstacles, floor, waypoints,
+    core, stage, tier, facilities, obstacles, floor, waypoints, occluders,
+    xray: { alpha: map.xray?.alpha ?? 0.42 },
     corners: [...corners, ...waypoints].filter((point) => !blocked(point)),
     home: pointIn(world, map.spawn.hero),
     heroHeight: map.world.heroHeight * height,
@@ -141,6 +150,20 @@ export class ThemePainter {
       layer.drawImage(background, 0, 0, this.layer.width, this.layer.height);
     }
     ctx.drawImage(this.layer, 0, 0, room.width, room.height);
+  }
+
+  // Re-paints only the occluder's bounding box of the cached layer; the
+  // caller clips to the occluder polygon.
+  drawRegion(ctx, room, { left, top, right, bottom }) {
+    if (!this.layer) return;
+    const kx = this.layer.width / room.width;
+    const ky = this.layer.height / room.height;
+    const x = Math.max(0, Math.floor(left));
+    const y = Math.max(0, Math.floor(top));
+    const w = Math.min(room.width, Math.ceil(right)) - x;
+    const h = Math.min(room.height, Math.ceil(bottom)) - y;
+    if (w <= 0 || h <= 0) return;
+    ctx.drawImage(this.layer, x * kx, y * ky, w * kx, h * ky, x, y, w, h);
   }
 
   // Fills the letterbox around the fitted world with a dimmed, blurred copy

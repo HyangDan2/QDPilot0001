@@ -12,7 +12,7 @@
     (() => {
       const root = document.documentElement;
       try {
-        const theme = localStorage.getItem("hd2lab-theme");
+        const theme = localStorage.getItem("hd2-theme") || localStorage.getItem("hd2lab-theme");
         root.dataset.theme = theme === "light" || theme === "dark"
           ? theme
           : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";

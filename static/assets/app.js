@@ -442,10 +442,10 @@ if (window.self !== window.top) {
 $("theme-toggle").addEventListener("click", () => {
   const theme = root.dataset.theme === "dark" ? "light" : "dark";
   setTheme(theme);
-  try { localStorage.setItem("hd2lab-theme", theme); } catch (error) { /* blocked storage */ }
+  try { localStorage.setItem("hd2-theme", theme); } catch (error) { /* blocked storage */ }
 });
 window.addEventListener("storage", (event) => {
-  if (event.key === "hd2lab-theme" && ["dark", "light"].includes(event.newValue)) setTheme(event.newValue);
+  if ((event.key === "hd2-theme" || event.key === "hd2lab-theme") && ["dark", "light"].includes(event.newValue)) setTheme(event.newValue);
 });
 $("setup-open").addEventListener("click", () => $("setup-dialog").showModal());
 $("reboot-open").addEventListener("click", () => {

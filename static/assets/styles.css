@@ -75,7 +75,7 @@ body {
     radial-gradient(1200px 520px at 85% -10%, var(--bg-glow) 0%, transparent 60%),
     var(--bg);
   color: var(--text);
-  font-family: Arial, "Helvetica Neue", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Pretendard", "Segoe UI", Roboto, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -85,7 +85,7 @@ html body.hq-admin-page {
     radial-gradient(1200px 520px at 85% -10%, var(--bg-glow) 0%, transparent 60%),
     var(--bg);
   color: var(--text);
-  font-family: Arial, "Helvetica Neue", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Pretendard", "Segoe UI", Roboto, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 }
 
 h1, h2, h3, p { margin: 0; }
